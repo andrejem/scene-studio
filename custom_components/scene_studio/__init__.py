@@ -23,7 +23,7 @@ from .const import *
 from .dynamic_scenes import DynamicScene, DynamicSceneManager
 from .presets import apply_preset, apply_light_effects
 from .view import async_setup_view, async_remove_view
-from .util import lights_of_targets, resolve_entity_ids, split_off, turn_off_lights
+from .util import ensure_list, lights_of_targets, resolve_entity_ids, split_off, turn_off_lights
 from .websocket_api import async_setup_websocket_api
 from .saved_scenes import SavedSceneStore, build_service_call
 from .optional_lights import OptionalLights, split_optional
@@ -33,12 +33,18 @@ from .music_scenes import MusicScenes, AUTO_START_OPTIONS, AUTO_START_NEVER, run
 from .file_utils import RUNTIME_PRESETS
 from .gradient import GradientLights
 from .soft_fade import SoftFade
+from . import room_cycle
 from .data import SceneStudioConfigEntry, SceneStudioData, get_data
 from .file_utils import async_ensure_directories, async_reload_preset_data
 
 PLATFORMS = ["scene", "sensor"]
 
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
+
+
+def _target_lights(targets: dict) -> list[str]:
+    """The lights named in a target (lamp mode): the key under which its scene is remembered."""
+    return sorted(ensure_list(targets.get("entity_id") or []))
 
 # 0 = the light is turned off when the scene starts
 LIGHT_BRIGHTNESS = vol.Schema({cv.entity_id: vol.All(vol.Coerce(float), vol.Range(min=0, max=100))})
@@ -145,6 +151,7 @@ SAVE_SCENE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_LIGHTEN_DEEP): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     vol.Optional("music"): MUSIC_SCHEMA,
     vol.Optional("daytime"): DAYTIME_SCHEMA,
+    vol.Optional("skip_cycle"): cv.boolean,  # (3.13) left out by step_room_scene
 })
 
 SAVED_SCENE_ID_SCHEMA = vol.Schema({
@@ -159,6 +166,12 @@ ACTIVATE_SAVED_SCENE_SCHEMA = vol.Schema({
 
 STEP_TIME_OF_DAY_SCENE_SCHEMA = vol.Schema({
     vol.Required(ATTR_DYNAMIC_SCENE_ID): cv.string,
+    vol.Optional("direction", default="next"): vol.In(["next", "previous"]),
+    vol.Optional(ATTR_TARGETS): vol.Any(dict),
+})
+
+STEP_ROOM_SCENE_SCHEMA = vol.Schema({
+    vol.Required("area_id"): cv.string,
     vol.Optional("direction", default="next"): vol.In(["next", "previous"]),
     vol.Optional(ATTR_TARGETS): vol.Any(dict),
 })
@@ -424,6 +437,8 @@ async def async_setup(hass, config):
             raise vol.Invalid(f"Saved scene '{scene_id}' not found.")
 
         override = call.data.get(ATTR_TARGETS)
+        if override:
+            d.lamp_modes.remember(_target_lights(override), scene_id)
         if not override:
             # the scene entity shows the last activation (active tile in panel and room card), also
             # when the scene is started through this service (panel, buttons) instead of scene.turn_on
@@ -433,8 +448,34 @@ async def async_setup(hass, config):
         if is_daytime_scene(scene):
             # the scene of the current phase (day, dusk, night)
             await d.daytime.async_activate(scene, override)
+            started = d.daytime.started_scene(scene_id)
+            if override and started:
+                d.lamp_modes.remember(_target_lights(override), started)  # the lamp shows that scene
+            elif started:
+                d.lamp_modes.remember_room(room_cycle.area_of_scene(hass, scene), started)
             return
+        if not override:
+            d.lamp_modes.remember_room(room_cycle.area_of_scene(hass, scene), scene_id)
         await async_activate_scene(hass, scene, override, call.data.get(ATTR_DYNAMIC))
+
+    async def step_room_scene(call):
+        """(3.13) The next or previous saved scene of a room, in the order of the panel (room_cycle.py)."""
+        d = get_data(hass)
+        area_id = call.data["area_id"]
+        if not room_cycle.area_name_exists(hass, area_id):
+            raise vol.Invalid(f"Area '{area_id}' not found.")
+        targets = call.data.get(ATTR_TARGETS)
+        scenes = room_cycle.room_scenes(hass, d.saved_scenes, area_id)
+        if targets:
+            current = d.lamp_modes.current(_target_lights(targets))
+        else:
+            current = room_cycle.current_scene_id(hass, d.saved_scenes, d.daytime, area_id, d.lamp_modes)
+        scene = room_cycle.next_in_cycle(scenes, current, 1 if call.data["direction"] == "next" else -1)
+        if scene is None:
+            raise vol.Invalid(f"No scene to step to in area '{area_id}'.")
+        await hass.services.async_call(DOMAIN, SERVICE_ACTIVATE_SAVED_SCENE,
+                                       {ATTR_DYNAMIC_SCENE_ID: scene["id"], **({ATTR_TARGETS: targets} if targets else {})},
+                                       blocking=True, context=call.context)
 
     async def step_time_of_day_scene(call):
         """(3.11) The next or previous scene of a running time of day scene (not running: the current one)."""
@@ -516,6 +557,13 @@ async def async_setup(hass, config):
 
     hass.services.async_register(
         DOMAIN,
+        SERVICE_STEP_ROOM_SCENE,
+        step_room_scene,
+        schema=STEP_ROOM_SCENE_SCHEMA,
+    )
+
+    hass.services.async_register(
+        DOMAIN,
         SERVICE_STEP_TIME_OF_DAY_SCENE,
         step_time_of_day_scene,
         schema=STEP_TIME_OF_DAY_SCENE_SCHEMA,
@@ -572,6 +620,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SceneStudioConfigEntry) 
         gradient=gradients,
         daytime=daytime,
         soft_fade=soft_fade,
+        lamp_modes=room_cycle.LampModes(hass),
     )
     # stopped in reverse order on unload
     entry.async_on_unload(dynamic_scenes.stop_all)

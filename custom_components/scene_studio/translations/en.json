@@ -287,6 +287,10 @@
         "lighten_deep": {
           "name": "Lighten deep colors",
           "description": "Optional, 0 to 100, default 0. Mixes white into colors that give little light, so the room stays bright; bright colors are not changed. With brighten_deep only what the brightness could not make up."
+        },
+        "skip_cycle": {
+          "name": "Skip when stepping through",
+          "description": "Optional. Leave this scene out when step_room_scene steps through the scenes of its room (e.g. a scene only for motion light)."
         }
       }
     },
@@ -315,6 +319,24 @@
         "targets": {
           "name": "Targets",
           "description": "Optional. Apply the saved scene to these lights instead of its own targets (exclude, keep_groups and optional are ignored then). The lights leave running dynamic scenes, the rest of those scenes keeps going."
+        }
+      }
+    },
+    "step_room_scene": {
+      "name": "Step room scene",
+      "description": "Go to the next or previous saved scene of a room, in the order of the panel (Arrange). Scenes set to skip, time of day scenes and music scenes are left out. If the room is off, the first (or last) scene starts.",
+      "fields": {
+        "area_id": {
+          "name": "Area",
+          "description": "The room"
+        },
+        "direction": {
+          "name": "Direction",
+          "description": "Optional. next (default) or previous"
+        },
+        "targets": {
+          "name": "Targets",
+          "description": "Optional. Step only these lights through the scenes of the room (lamp mode); the rest of the room keeps its scene."
         }
       }
     },

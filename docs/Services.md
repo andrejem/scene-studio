@@ -77,6 +77,7 @@ Returns the stored scene, including its `id`.
 | `dynamic` | | Start a dynamic scene instead of applying the preset once |
 | `music` | | Only for the preset Music: `media_player` (default: speaker of the scene's room; `any`: whichever speaker is playing), `auto_start` (`never`, `follow`, `always`), `when_on` (start by itself also when a light is on), `resume` (continue when the lights were off and come back on within 30 minutes; default `false`), `focus` (which colors of the cover count: `100` the most vivid ones, `0` the largest areas; default `100`), `roles` (lights that show only the main color or only the accent colors, for example `{"light.ceiling": "main", "light.strip": "accent"}`) – see [music scenes](Music%20scenes.md) |
 | `daytime` | | Only for the preset Time of day: the ID of a saved scene for `day`, `dusk` and `night` (and for your own time windows, by their ID), and `follow` (change with the time of day while the lights are on; default `false`) – see [Time of day scenes](Time%20of%20day.md) |
+| `skip_cycle` | | Leave the scene out when [`step_room_scene`](#step_room_scene) steps through the scenes of its room (e.g. a scene only for motion light); default `false` |
 | all fields of `apply_preset` / `start_dynamic_scene` | | stored with the scene |
 
 ### `activate_saved_scene`
@@ -88,6 +89,20 @@ Same as turning on the scene entity.
 | `id` | yes | ID of the saved scene |
 | `dynamic` | | Override the saved mode: `false` applies a dynamic scene once, `true` starts a static scene as dynamic scene |
 | `targets` | | Apply the scene to these lights instead of its own ([lamp modes](Lamp%20modes.md)); a music scene then uses its current cover colors |
+
+### `step_room_scene`
+
+Next or previous saved scene of a room, in the order of the panel (**Arrange**), wrapping around – for
+buttons such as a Tap Dial. It starts after the scene that is on in the room (the one started last
+while a light of the room is on; a time of day scene counts as the scene it started). If the room is
+off, the first scene starts (`previous`: the last one). Scenes with `skip_cycle`, time of day scenes
+and music scenes are left out.
+
+| Field | Required | Description |
+|---|---|---|
+| `area_id` | yes | The room |
+| `direction` | | `next` (default) or `previous` |
+| `targets` | | Step only these lights ([lamp modes](Lamp%20modes.md)); they start after the scene they show, the rest of the room keeps its scene |
 
 ### `step_time_of_day_scene`
 

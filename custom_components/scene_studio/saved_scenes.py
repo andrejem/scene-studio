@@ -104,6 +104,9 @@ class SavedSceneStore:
         if data.get("music"):
             # Music scene: colors from the album cover of a media player (music_scenes.py)
             scene["music"] = dict(data["music"])
+        if data.get("skip_cycle"):
+            # (3.13) left out when stepping through the scenes of the room (step_room_scene)
+            scene["skip_cycle"] = True
         if data.get("daytime"):
             # Time of day scene: stands for another saved scene per phase (daytime.py)
             scene["daytime"] = dict(data["daytime"])

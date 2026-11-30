@@ -48,6 +48,11 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     `day_order`, `fallback_phases` follow the order of the day). Every activation is tracked in `_following`
     (`Follow.follow` decides whether it changes with the phase); `step` / option `cycle` / service
     `step_time_of_day_scene` go to the next or previous phase with a scene (`steps`, `Follow.shown`)
+  - `room_cycle.py` - stepping through the scenes of a room (3.13, service `step_room_scene`): room of a scene
+    like the panel (area of the scene entity, else of its targets), order of `get_all()`, `skip_cycle` /
+    time of day / music scenes left out. Current scene: `LampModes` in `entry.runtime_data` remembers the
+    scene started last per room (`remember_room`) and per lamp list (`targets`); after a restart the
+    activation time of the scene entities (the 2 s guard of `mark_activated` makes it unreliable for quick presses)
   - `soft_fade.py` - soft fade (3.8, 3.10): lights the user marked (store `scene_studio.soft_fade`: steps
     per second per light 1-20, `smoothness` coarse/normal/fine for all; the levels of 3.8 are read as
     1/2/4, `rate_of`) get the color of `apply_preset` in steps around the color wheel (`steps_between`,

@@ -25,4 +25,15 @@ The scene ID is shown in the scene entity's attributes (`saved_scene_id`) and re
 `save_scene`.
 
 Typical use: a button or a Tap Dial on a lamp that cycles through the scenes of the room for this
-lamp only.
+lamp only – that is what `step_room_scene` with `targets` does (3.13):
+
+```yaml
+action: scene_studio.step_room_scene
+data:
+  area_id: bedroom
+  targets:
+    entity_id: light.bedside_left
+```
+
+The lamp starts after the scene it shows (or the first scene of the room); scenes set to
+**Skip when stepping through the room** are left out.
