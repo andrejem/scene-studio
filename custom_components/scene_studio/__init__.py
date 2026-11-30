@@ -28,7 +28,7 @@ from .websocket_api import async_setup_websocket_api
 from .saved_scenes import SavedSceneStore, build_service_call
 from .optional_lights import OptionalLights, split_optional
 from .migrate import async_import_scene_presets
-from .daytime import Daytime, PHASES, is_daytime_scene
+from .daytime import Daytime, is_daytime_scene
 from .music_scenes import MusicScenes, AUTO_START_OPTIONS, AUTO_START_NEVER, runtime_preset_id, is_music_scene
 from .file_utils import RUNTIME_PRESETS
 from .gradient import GradientLights
@@ -112,9 +112,10 @@ MUSIC_SCHEMA = vol.Schema({
 
 # Time of day scene (3.7): the id of another saved scene per phase; "follow" changes the scene by
 # itself when the phase changes while it is active
+# (3.11) besides day, dusk and night, a scene can have a scene for every extra time window: vol.Extra
 DAYTIME_SCHEMA = vol.Schema({
-    **{vol.Optional(phase): vol.Any(None, cv.string) for phase in PHASES},
     vol.Optional("follow", default=False): cv.boolean,
+    vol.Extra: vol.Any(None, cv.string),
 })
 
 SAVE_SCENE_SCHEMA = vol.Schema({

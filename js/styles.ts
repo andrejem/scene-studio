@@ -610,6 +610,8 @@ button { font: inherit; color: inherit; }
 .sp-daytime-rule-head { display: flex; align-items: center; gap: 8px; }
 .sp-daytime-rule-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .sp-daytime-sun { display: flex; align-items: center; gap: 6px; }
+.sp-daytime-windows { display: flex; flex-direction: column; gap: 10px; }
+.sp-daytime-windows .daytime-window-name { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 480px) {
     .sp-daytime-phase { grid-template-columns: 1fr; gap: 8px; }
     .sp-daytime-rule-fields { grid-template-columns: 1fr 1fr; }

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import re
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -35,9 +37,10 @@ from .util import resolve_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
 
-PHASES = ("day", "dusk", "night")
-# a phase without a scene uses the scene of the phase before it
-FALLBACK = {"night": ("night", "dusk", "day"), "dusk": ("dusk", "day"), "day": ("day",)}
+PHASES = ("day", "dusk", "night")  # the built-in phases; windows add more (3.11)
+MAX_WINDOWS = 12
+WINDOW_ID = re.compile(r"^[a-z0-9_-]{1,32}$")
+WINDOW_DIRECTIONS = ("evening", "morning")
 DEFAULT_CONFIG = {
     "dusk": {"elevation": 0.0, "earliest": None, "latest": None},
     "night": {"elevation": -18.0, "earliest": None, "latest": "23:30"},
@@ -119,20 +122,32 @@ def limits_of(observer: Observer, config: dict, day: dt.date, tz: dt.tzinfo) -> 
     return Limits(dawn, start, dusk, night)
 
 
+def windows_of(observer: Observer, config: dict, day: dt.date, tz: dt.tzinfo) -> list[tuple[dt.datetime, str]]:
+    """When the extra time windows (3.11) begin on this day, as (when, window id)."""
+    moments = []
+    for window in config.get("windows", []):
+        when = _limit(observer, window, day, tz, window.get("direction", "evening") == "evening")
+        if when is not None:
+            moments.append((when, window["id"]))
+    return moments
+
+
+def moments_of(observer: Observer, config: dict, day: dt.date, tz: dt.tzinfo) -> list[tuple[dt.datetime, str]]:
+    """Every moment a phase begins on this day, as (when, phase). Dawn is a moment of dusk."""
+    limits = limits_of(observer, config, day, tz)
+    moments = [(limits.day, "day"), (limits.dusk, "dusk"), (limits.night, "night"), (limits.dawn, "dusk")]
+    return [(when, phase) for when, phase in moments if when is not None] + windows_of(observer, config, day, tz)
+
+
 def phase_at(observer: Observer, config: dict, now: dt.datetime) -> str:
+    """The phase that began last (the latest moment up to now, yesterday's evening included)."""
     tz = now.tzinfo
-    today = limits_of(observer, config, now.date(), tz)
-    if now >= today.day:
-        if today.dusk is None or now < today.dusk:
-            return "day" if today.night is None or now < today.night else "night"
-        return "dusk" if today.night is None or now < today.night else "night"
-    # before the day begins: the evening of yesterday goes on
-    yesterday = limits_of(observer, config, now.date() - dt.timedelta(days=1), tz)
-    if yesterday.night is not None and now >= yesterday.night:
-        return "dusk" if today.dawn is not None and now >= today.dawn else "night"
-    if yesterday.dusk is not None and now >= yesterday.dusk:
-        return "dusk"
-    return "day"
+    last = None
+    for offset in (-1, 0, 1):
+        for when, phase in moments_of(observer, config, now.date() + dt.timedelta(days=offset), tz):
+            if when <= now and (last is None or when > last[0]):
+                last = (when, phase)
+    return last[1] if last else "day"
 
 
 def next_changes(observer: Observer, config: dict, now: dt.datetime, count: int = 3) -> list[tuple[str, dt.datetime]]:
@@ -140,8 +155,7 @@ def next_changes(observer: Observer, config: dict, now: dt.datetime, count: int 
     tz = now.tzinfo
     moments: set[dt.datetime] = set()
     for offset in (-1, 0, 1, 2):
-        limits = limits_of(observer, config, now.date() + dt.timedelta(days=offset), tz)
-        moments.update(m for m in (limits.dawn, limits.day, limits.dusk, limits.night) if m is not None and m > now)
+        moments.update(when for when, _ in moments_of(observer, config, now.date() + dt.timedelta(days=offset), tz) if when > now)
     changes, phase = [], phase_at(observer, config, now)
     for moment in sorted(moments):
         new = phase_at(observer, config, moment)
@@ -153,21 +167,61 @@ def next_changes(observer: Observer, config: dict, now: dt.datetime, count: int 
     return changes
 
 
+def fallback_phases(observer: Observer, config: dict, now: dt.datetime, phase: str) -> list[str]:
+    """The phases a time of day scene tries for ``phase``: the phase itself, then the phase before it, down to day.
+
+    The order of a day starts with day and follows the clock; a phase without a scene uses the one before it.
+    """
+    tz = now.tzinfo
+    limits = limits_of(observer, config, now.date(), tz)
+    anchors = {"day": limits.day, "dusk": limits.dusk, "night": limits.night}
+    anchors.update({key: when for when, key in windows_of(observer, config, now.date(), tz)})
+    offsets = {key: (when - limits.day).total_seconds() % 86400 for key, when in anchors.items() if when is not None}
+    order = sorted(offsets, key=lambda key: (offsets[key], key != "day"))
+    if phase not in order:
+        return [phase, "day"] if phase != "day" else ["day"]
+    return list(reversed(order[: order.index(phase) + 1]))
+
+
+def _rule(given, default: dict) -> dict:
+    rule = dict(default)
+    if isinstance(given, dict):
+        elevation = given.get("elevation", default["elevation"])
+        rule["elevation"] = None if elevation is None else max(-60.0, min(60.0, float(elevation)))
+        for field in ("earliest", "latest"):
+            value = given.get(field, default[field])
+            rule[field] = value if _valid_time(value) else None
+    return rule
+
+
+def _windows(given) -> list[dict]:
+    """Extra time windows (3.11): name, direction (evening/morning) and a limit like dusk, night and day."""
+    windows, ids = [], set(PHASES)
+    for item in given if isinstance(given, list) else []:
+        if len(windows) >= MAX_WINDOWS or not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()[:40]
+        rule = _rule(item, {"elevation": None, "earliest": None, "latest": None})
+        if not name or (rule["elevation"] is None and not rule["earliest"] and not rule["latest"]):
+            continue  # a window needs a name and a limit
+        window_id = item.get("id")
+        if not isinstance(window_id, str) or not WINDOW_ID.match(window_id) or window_id in ids:
+            window_id = f"window-{uuid.uuid4().hex[:8]}"
+        ids.add(window_id)
+        direction = item.get("direction") if item.get("direction") in WINDOW_DIRECTIONS else "evening"
+        windows.append({"id": window_id, "name": name, "direction": direction, **rule})
+    return windows
+
+
 def normalize(config: dict | None) -> dict:
     """A complete, valid configuration (unknown or broken parts fall back to the default)."""
     result = {}
     for key, default in DEFAULT_CONFIG.items():
-        rule = dict(default)
-        given = (config or {}).get(key)
-        if isinstance(given, dict):
-            elevation = given.get("elevation", default["elevation"])
-            rule["elevation"] = None if elevation is None else max(-60.0, min(60.0, float(elevation)))
-            for field in ("earliest", "latest"):
-                value = given.get(field, default[field])
-                rule[field] = value if _valid_time(value) else None
-            if rule["elevation"] is None and not rule["earliest"] and not rule["latest"]:
-                rule = dict(default)  # a limit needs the sun or a time
+        rule = _rule((config or {}).get(key), default)
+        if rule["elevation"] is None and not rule["earliest"] and not rule["latest"]:
+            rule = dict(default)  # a limit needs the sun or a time
         result[key] = rule
+    result["windows"] = _windows((config or {}).get("windows"))
     return result
 
 
@@ -245,7 +299,7 @@ class Daytime:
     def scene_for(self, scene: dict, phase: str | None = None) -> dict | None:
         """The saved scene a time of day scene stands for right now (None: nothing set for this phase)."""
         settings = scene.get("daytime") or {}
-        for candidate in FALLBACK[phase or self.phase]:
+        for candidate in fallback_phases(self.observer, self.config, dt_util.now(), phase or self.phase):
             target = self.store.get(settings.get(candidate) or "")
             if target is not None and not is_daytime_scene(target):
                 return target

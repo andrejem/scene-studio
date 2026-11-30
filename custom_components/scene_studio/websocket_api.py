@@ -129,10 +129,21 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
         vol.Optional("earliest"): vol.Any(None, cv.string),
         vol.Optional("latest"): vol.Any(None, cv.string),
     })
+    # (3.11) extra time windows: an id (kept if valid), a name, evening or morning, and a limit
+    DAYTIME_WINDOW = vol.Schema({
+        vol.Optional("id"): vol.Any(None, cv.string),
+        vol.Required("name"): cv.string,
+        vol.Optional("direction"): vol.Any(None, vol.In(["evening", "morning"])),
+        **DAYTIME_RULE.schema,
+    })
+    DAYTIME_CONFIG = vol.Schema({
+        **{vol.Optional(key): DAYTIME_RULE for key in ("dusk", "night", "day")},
+        vol.Optional("windows"): [DAYTIME_WINDOW],
+    })
 
     @websocket_api.websocket_command({
         vol.Required("type"): "scene_studio/set_daytime",
-        vol.Required("config"): vol.Schema({vol.Optional(key): DAYTIME_RULE for key in ("dusk", "night", "day")}),
+        vol.Required("config"): DAYTIME_CONFIG,
     })
     @websocket_api.require_admin
     @websocket_api.async_response
@@ -149,7 +160,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
 
     @websocket_api.websocket_command({
         vol.Required("type"): "scene_studio/preview_daytime",
-        vol.Required("config"): vol.Schema({vol.Optional(key): DAYTIME_RULE for key in ("dusk", "night", "day")}),
+        vol.Required("config"): DAYTIME_CONFIG,
     })
     @websocket_api.callback
     def ws_preview_daytime(hass, connection, msg) -> None:
