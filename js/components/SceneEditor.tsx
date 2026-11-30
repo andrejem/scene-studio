@@ -32,7 +32,8 @@ export type SceneDraft = {
     lightBrightness: {[entityId: string]: number},
     lightEffects?: {[entityId: string]: string},
     music?: MusicSettings,
-    gradient?: boolean
+    gradient?: boolean,
+    skipCycle?: boolean
 };
 
 type SceneLight = {entity_id: string, name: string, optional: boolean, gradient?: boolean, soft_fade?: string | null, effect_list?: Array<string>};
@@ -68,6 +69,7 @@ export const SceneEditor: React.FunctionComponent<{
     const [lightEffects, setLightEffects] = useState<{[entityId: string]: string}>({});
     const [music, setMusic] = useState<MusicSettings>({media_player: "", auto_start: "never", when_on: false});
     const [gradient, setGradient] = useState(true);
+    const [skipCycle, setSkipCycle] = useState(false);
     const [sceneLights, setSceneLights] = useState<Array<SceneLight>>([]);
     const [moreOpen, setMoreOpen] = useState(false);
     const [showLeftOut, setShowLeftOut] = useState(false);
@@ -98,6 +100,7 @@ export const SceneEditor: React.FunctionComponent<{
         setLightEffects({...(draft.lightEffects ?? {})});
         setMusic({media_player: "", auto_start: "never", when_on: false, ...(draft.music ?? {})});
         setGradient(draft.gradient !== false);
+        setSkipCycle(!!draft.skipCycle);
         setMoreOpen(false);
         setShowLeftOut(false);
         setPicker(!draft.presetId);
@@ -304,6 +307,9 @@ export const SceneEditor: React.FunctionComponent<{
             name: name.trim(),
             dynamic: service === "start_dynamic_scene"
         };
+        if (skipCycle) {
+            payload.skip_cycle = true;  // left out by step_room_scene (3.13)
+        }
         if (musicOn) {
             payload.music = {
                 auto_start: music.auto_start ?? "never",
@@ -570,6 +576,8 @@ export const SceneEditor: React.FunctionComponent<{
                                 onToggle={() => setMoreOpen(!moreOpen)}
                             >
                                 <MoreOptions t={t} tun={tun} set={set}/>
+                                <SwitchRow label={t("skip_cycle")} value={skipCycle} onChange={setSkipCycle} className={"scene-skip-cycle"}/>
+                                <div className={"sp-secondary sp-small"}>{t("skip_cycle_help")}</div>
                             </Collapsible>
 
                             {
@@ -823,6 +831,7 @@ export function draftFromScene(scene: SavedScene, tun: Tunables, areaId: string 
         lightBrightness: scene.light_brightness ?? {},
         lightEffects: scene.light_effects ?? {},
         music: scene.music,
-        gradient: scene.gradient
+        gradient: scene.gradient,
+        skipCycle: !!scene.skip_cycle
     };
 }

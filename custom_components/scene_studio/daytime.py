@@ -256,6 +256,7 @@ class Follow:
     follow: bool = False  # change with the time of day
     shown: str | None = None  # (3.11) stepped to the scene of this phase; None: the scene of the current phase
     started: float = 0.0  # time.monotonic() of the last start
+    target: str | None = None  # (3.13) id of the saved scene it started
 
 
 class Daytime:
@@ -375,7 +376,8 @@ class Daytime:
         finally:
             self._internal = False
         if lights:
-            follow = Follow(list(lights), targets, follow=bool(settings.get("follow")), shown=shown, started=time.monotonic())
+            follow = Follow(list(lights), targets, follow=bool(settings.get("follow")), shown=shown, started=time.monotonic(),
+                            target=target["id"])
             follow.unsub = async_track_state_change_event(self.hass, follow.lights, self._on_light)
             self._following[scene["id"]] = follow
 
@@ -427,6 +429,11 @@ class Daytime:
         follow = self._following.pop(scene_id, None)
         if follow and follow.unsub:
             follow.unsub()
+
+    def started_scene(self, scene_id: str) -> str | None:
+        """(3.13) The saved scene a running time of day scene started (None: not running)."""
+        running = self._following.get(scene_id)
+        return running.target if running else None
 
     def following(self) -> list[str]:
         return [scene_id for scene_id, follow in self._following.items() if follow.follow]

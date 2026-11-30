@@ -415,6 +415,11 @@ save_scene:
       example: '{"light.living_room_strip": 20}'
       selector:
         object:
+    skip_cycle:
+      name: "Skip when stepping through"
+      description: "Optional. Leave this scene out when step_room_scene steps through the scenes of its room (e.g. a scene only for motion light)."
+      selector:
+        boolean:
     light_effects:
       name: "Effect per light"
       description: "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
@@ -493,6 +498,33 @@ activate_saved_scene:
     targets:
       name: "Targets"
       description: "Optional. Apply the saved scene to these lights instead of its own targets (exclude, keep_groups and optional are ignored then). The lights leave running dynamic scenes, the rest of those scenes keeps going."
+      selector:
+        target:
+          entity:
+            domain: light
+
+step_room_scene:
+  name: "Step room scene"
+  description: "Go to the next or previous saved scene of a room, in the order of the panel (Arrange). Scenes set to skip, time of day scenes and music scenes are left out. If the room is off, the first (or last) scene starts."
+  fields:
+    area_id:
+      name: "Area"
+      description: "The room"
+      required: true
+      selector:
+        area: null
+    direction:
+      name: "Direction"
+      description: "Optional. next (default) or previous"
+      default: next
+      selector:
+        select:
+          options:
+            - next
+            - previous
+    targets:
+      name: "Targets"
+      description: "Optional. Step only these lights through the scenes of the room (lamp mode); the rest of the room keeps its scene."
       selector:
         target:
           entity:
