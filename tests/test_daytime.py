@@ -273,3 +273,11 @@ async def test_a_window_has_its_own_scene(hass: HomeAssistant, monkeypatch, user
     set_phase(hass, monkeypatch, "dusk")  # no scene for dusk: the phase before it, noon
     await activate(hass, auto["scene"]["id"])
     assert brightness(hass) == 90
+
+
+def test_the_order_of_the_day_puts_windows_between():
+    late = {"id": "late", "name": "Late", "direction": "evening", "earliest": "21:00", "elevation": None}
+    config = normalize({**{k: WINDOW[k] for k in ("dusk", "night", "day")}, "windows": [NOON, late]})
+    assert dm.day_order(BERN, config, at(12, 21, 12)) == ["day", "noon", "dusk", "late", "night"]
+    # summer: night only by "at the latest", still last
+    assert dm.day_order(BERN, SUN_ONLY, at(6, 21, 12))[-1] == "night"

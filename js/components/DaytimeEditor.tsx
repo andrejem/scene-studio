@@ -39,7 +39,7 @@ const Upcoming: React.FunctionComponent<{hass: any, t: Translate, state: Daytime
                 <HaIcon icon={phaseIcon(state.phase)} size={18}/>
                 {t("daytime_now", {phase: phaseName(t, state.config, state.phase)})}
             </span>
-            {state.next.map(n => (
+            {state.next.slice(0, 3).map(n => (
                 <span key={n.phase + n.at} className={"sp-secondary"}>
                     <HaIcon icon={phaseIcon(n.phase)} size={16}/>
                     {clock(hass, n.at)}
@@ -187,7 +187,7 @@ export const DaytimeSettings: React.FunctionComponent<{
                                         </select>
                                     </label>
                                     <label className={"sp-field"}>
-                                        <span className={"sp-field-label"}>{t("daytime_sun_below")}</span>
+                                        <span className={"sp-field-label"}>{t(w.direction === "morning" ? "daytime_sun_above" : "daytime_sun_below")}</span>
                                         <span className={"sp-daytime-sun"}>
                                             <input type={"number"} className={"sp-input daytime-window-elevation"} min={-60} max={60} step={1} placeholder={"–"}
                                                    value={w.elevation !== null ? String(w.elevation) : ""}
@@ -292,7 +292,9 @@ export const DaytimeEditor: React.FunctionComponent<{
     const inRoom = choices.filter(c => areaId && c.room === areaId);
     const others = choices.filter(c => !(areaId && c.room === areaId));
     // the built-in phases, then the extra time windows (3.11)
-    const phases: Array<string> = [...PHASES, ...windowsOf(state?.config).map(w => w.id)];
+    const known: Array<string> = [...PHASES, ...windowsOf(state?.config).map(w => w.id)];
+    // in the order of the day when the server sends it (windows between day, dusk and night)
+    const phases: Array<string> = state?.order ? [...state.order.filter(p => known.includes(p)), ...known.filter(p => !state.order!.includes(p))] : known;
     const chosen = phases.filter(p => scenes[p] && choices.some(c => c.id === scenes[p]));
     const canSave = !!name.trim() && chosen.length > 0 && !busy;
     const entityId = editing ? sceneEntityId(hass, editing.id) : undefined;

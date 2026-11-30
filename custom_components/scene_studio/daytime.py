@@ -167,17 +167,24 @@ def next_changes(observer: Observer, config: dict, now: dt.datetime, count: int 
     return changes
 
 
-def fallback_phases(observer: Observer, config: dict, now: dt.datetime, phase: str) -> list[str]:
-    """The phases a time of day scene tries for ``phase``: the phase itself, then the phase before it, down to day.
-
-    The order of a day starts with day and follows the clock; a phase without a scene uses the one before it.
-    """
+def day_order(observer: Observer, config: dict, now: dt.datetime) -> list[str]:
+    """All phases in the order of a day: day first, then by the clock (windows between the built-in phases)."""
     tz = now.tzinfo
     limits = limits_of(observer, config, now.date(), tz)
     anchors = {"day": limits.day, "dusk": limits.dusk, "night": limits.night}
     anchors.update({key: when for when, key in windows_of(observer, config, now.date(), tz)})
     offsets = {key: (when - limits.day).total_seconds() % 86400 for key, when in anchors.items() if when is not None}
     order = sorted(offsets, key=lambda key: (offsets[key], key != "day"))
+    # a phase that does not begin today (e.g. night in summer without a time) keeps its usual place
+    for phase in PHASES:
+        if phase not in order:
+            order.insert(PHASES.index(phase) if phase != "night" else len(order), phase)
+    return order
+
+
+def fallback_phases(observer: Observer, config: dict, now: dt.datetime, phase: str) -> list[str]:
+    """The phases a time of day scene tries for ``phase``: the phase itself, then the phase before it, down to day."""
+    order = day_order(observer, config, now)
     if phase not in order:
         return [phase, "day"] if phase != "day" else ["day"]
     return list(reversed(order[: order.index(phase) + 1]))
@@ -274,6 +281,9 @@ class Daytime:
 
     def changes(self, count: int = 3) -> list[tuple[str, dt.datetime]]:
         return next_changes(self.observer, self.config, dt_util.now(), count)
+
+    def order(self) -> list[str]:
+        return day_order(self.observer, self.config, dt_util.now())
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(listener)

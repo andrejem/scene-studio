@@ -23,6 +23,8 @@ always starts the fitting scene: bright during the day, dimmed in the evening, a
    chosen room are listed first.
 4. Save.
 
+<img src="../img/daytime-editor.png" width="320" alt="Time of day scene with a scene per time of day">
+
 A time of day without a scene uses the scene of the time before it: night → dusk → day,
 dusk → day. So a scene for the day alone is enough to start with.
 
@@ -64,9 +66,12 @@ that begins in the evening at 21:30.
 Each window has a **name**, a direction (**in the evening**: the sun goes down, **in the morning**:
 the sun comes up) and a limit like the others – the sun, a time, or both. Up to 12 windows.
 
-In the scene editor every window gets its own line with a scene, after day, dusk and night. A line
-without a scene uses the time before it in the order of the day, down to day. So a window without
-scene shows the scene of the time before it, e.g. the day scene at noon.
+In the scene editor every window gets its own line with a scene, in the order of the day (Noon between
+day and dusk, Late evening between dusk and night). A line without a scene uses the time before it in
+this order, down to day: a window without a scene shows the scene of the time before it, e.g. the day
+scene at noon.
+
+<img src="../img/daytime-windows.png" width="320" alt="Times of day with two extra time windows">
 
 The sensor `sensor.scene_studio_time_of_day` shows the name of the window as its state.
 

@@ -54,6 +54,7 @@ export type DaytimeState = {
     phase: string,
     config: DaytimeConfig,
     next: Array<{phase: string, at: string}>,
+    order?: Array<string>,
     following: Array<string>
 };
 /** Settings of a time of day scene: the id of a saved scene per phase (day, dusk, night, windows), follow = change with the phase. */
