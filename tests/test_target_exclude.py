@@ -96,3 +96,19 @@ async def test_a_saved_scene_with_an_exclude_block(hass: HomeAssistant, monkeypa
     await hass.services.async_call("scene", "turn_on", {"entity_id": "scene.evening"}, blocking=True)
     await hass.async_block_till_done()
     assert sorted(c["entity_id"] for c in calls) == ["light.hallway_lamp", "light.office_lamp"], saved
+
+async def test_hidden_and_disabled_entities_are_not_implicitly_targeted(hass: HomeAssistant, monkeypatch, userdata):
+    calls, areas, devices, _night = await _home(hass, monkeypatch)
+    registry = er.async_get(hass)
+    office = areas.async_get_area_by_name("office").id
+    device = devices.async_get_device(identifiers={("test", "office_lamp")})
+
+    registry.async_update_entity("light.office_lamp", hidden_by=er.RegistryEntryHider.USER)
+    registry.async_update_entity("light.office_ceiling", disabled_by=er.RegistryEntryDisabler.USER)
+
+    # Area and device expansion must follow Home Assistant's target visibility rules.
+    assert await _lit(hass, calls, {"area_id": office}) == []
+    assert await _lit(hass, calls, {"device_id": device.id}) == []
+
+    # An explicit entity target remains an intentional override.
+    assert await _lit(hass, calls, {"entity_id": "light.office_lamp"}) == ["light.office_lamp"]

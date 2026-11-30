@@ -16,6 +16,16 @@ def ensure_list(data):
     return data
 
 
+def _is_implicitly_targetable(entity):
+    """Return whether an entity discovered through an area/device/label may be targeted.
+
+    Explicit entity targets remain allowed, even when hidden, so advanced users can
+    deliberately address them. Home Assistant's implicit target expansion, however,
+    must not include hidden or disabled registry entries.
+    """
+    return entity.hidden_by is None and entity.disabled_by is None
+
+
 def resolve_targets(hass, entity_ids, device_ids, area_ids, floor_ids, label_ids):
     entity_reg = entity_registry.async_get(hass)
     device_reg = device_registry.async_get(hass)
@@ -29,7 +39,8 @@ def resolve_targets(hass, entity_ids, device_ids, area_ids, floor_ids, label_ids
     # 1. Process labels: can yield entities, devices, or areas
     for label_id in label_ids:
         for entry in entity_registry.async_entries_for_label(entity_reg, label_id):
-            entity_ids_to_process.add(entry.entity_id)
+            if _is_implicitly_targetable(entry):
+                entity_ids_to_process.add(entry.entity_id)
         for entry in device_registry.async_entries_for_label(device_reg, label_id):
             device_ids_to_process.add(entry.id)
         for entry in area_registry.async_entries_for_label(area_reg, label_id):
@@ -44,20 +55,23 @@ def resolve_targets(hass, entity_ids, device_ids, area_ids, floor_ids, label_ids
     for area_id in area_ids_to_process:
         # 3.1 Add entities directly assigned to this area
         for entity in entity_registry.async_entries_for_area(entity_reg, area_id):
-            entity_ids_to_process.add(entity.entity_id)
+            if _is_implicitly_targetable(entity):
+                entity_ids_to_process.add(entity.entity_id)
 
         # 3.2 Process devices of areas here, as entities of devices may not be part of the same area the device is in
         #     Only here do we know that the parent device was only referenced by an area + _which_ area it was
         for device in device_registry.async_entries_for_area(device_reg, area_id):
             for entity in entity_registry.async_entries_for_device(entity_reg, device.id):
                 # Skip any device entities that are in a different area than their parent device
-                if entity.area_id is None or entity.area_id == area_id:
+                if ((entity.area_id is None or entity.area_id == area_id)
+                        and _is_implicitly_targetable(entity)):
                     entity_ids_to_process.add(entity.entity_id)
 
     # 4. Process explicitly targeted devices: can yield entities
     for device_id in device_ids_to_process:
         for entity in entity_registry.async_entries_for_device(entity_reg, device_id):
-            entity_ids_to_process.add(entity.entity_id)
+            if _is_implicitly_targetable(entity):
+                entity_ids_to_process.add(entity.entity_id)
 
     # 5. Process entities: can yield even more entities
     #    This resolves any groups and also filters down to light entities only
