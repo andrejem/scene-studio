@@ -195,6 +195,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
                 "optional": entity_id in optional_ids,
                 "gradient": bool(gradients and gradients.is_gradient(entity_id)),
                 "soft_fade": data.soft_fade.level_of(entity_id) if data is not None else None,
+                "effect_list": [effect for effect in (state.attributes.get("effect_list") or []) if effect] if state else [],
             })
         result.sort(key=lambda light: light["name"].lower())
         connection.send_result(msg["id"], {"lights": result})

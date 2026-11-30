@@ -30,11 +30,12 @@ export type SceneDraft = {
     keepGroups: Array<string>,
     optional: Array<string>,
     lightBrightness: {[entityId: string]: number},
+    lightEffects?: {[entityId: string]: string},
     music?: MusicSettings,
     gradient?: boolean
 };
 
-type SceneLight = {entity_id: string, name: string, optional: boolean, gradient?: boolean, soft_fade?: string | null};
+type SceneLight = {entity_id: string, name: string, optional: boolean, gradient?: boolean, soft_fade?: string | null, effect_list?: Array<string>};
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -64,6 +65,7 @@ export const SceneEditor: React.FunctionComponent<{
     const [keepGroups, setKeepGroups] = useState<Array<string>>([]);
     const [optional, setOptional] = useState<Array<string>>([]);
     const [lightBrightness, setLightBrightness] = useState<{[entityId: string]: number}>({});
+    const [lightEffects, setLightEffects] = useState<{[entityId: string]: string}>({});
     const [music, setMusic] = useState<MusicSettings>({media_player: "", auto_start: "never", when_on: false});
     const [gradient, setGradient] = useState(true);
     const [sceneLights, setSceneLights] = useState<Array<SceneLight>>([]);
@@ -93,6 +95,7 @@ export const SceneEditor: React.FunctionComponent<{
         setKeepGroups(draft.keepGroups);
         setOptional(draft.optional);
         setLightBrightness(draft.lightBrightness);
+        setLightEffects({...(draft.lightEffects ?? {})});
         setMusic({media_player: "", auto_start: "never", when_on: false, ...(draft.music ?? {})});
         setGradient(draft.gradient !== false);
         setMoreOpen(false);
@@ -241,6 +244,17 @@ export const SceneEditor: React.FunctionComponent<{
         }
         if (!gradient) {
             payload.gradient = false;
+        }
+        const effects: {[entityId: string]: string} = {};
+        sceneLights.forEach(light => {
+            const effect = (lightEffects[light.entity_id] ?? "").trim();
+            if (effect && !exclude.includes(light.entity_id) && !optional.includes(light.entity_id)
+                && (light.effect_list ?? []).includes(effect)) {
+                effects[light.entity_id] = effect;
+            }
+        });
+        if (Object.keys(effects).length > 0) {
+            payload.light_effects = effects;
         }
         return {service, payload};
     };
@@ -573,6 +587,10 @@ export const SceneEditor: React.FunctionComponent<{
                                             <div className={"sp-secondary sp-small"}>{t("gradient_help")}</div>
                                         </>
                                     }
+                                    {
+                                        sceneLights.some(l => l.effect_list && l.effect_list.length > 0) &&
+                                        <div className={"sp-secondary sp-small"}>{t("effect_help")}</div>
+                                    }
                                     <div className={"sp-list"}>
                                         {sceneLights.map(light => {
                                             const value = lightBrightness[light.entity_id];
@@ -609,6 +627,32 @@ export const SceneEditor: React.FunctionComponent<{
                                                             <span className={"sp-unit"}>%</span>
                                                         </span>
                                                     </div>
+                                                    {
+                                                        light.effect_list && light.effect_list.length > 0 && !isOptional &&
+                                                            <div className={"scene-light-effect"}>
+                                                                <input
+                                                                    className={"sp-input"}
+                                                                    type={"text"}
+                                                                    list={"fx_" + light.entity_id.replace(/\./g, "_")}
+                                                                    placeholder={t("effect_none")}
+                                                                    aria-label={t("effect")}
+                                                                    value={lightEffects[light.entity_id] ?? ""}
+                                                                    onChange={(e) => {
+                                                                        const next = {...lightEffects};
+                                                                        const raw = e.target.value;
+                                                                        if (raw.trim()) {
+                                                                            next[light.entity_id] = raw;
+                                                                        } else {
+                                                                            delete next[light.entity_id];
+                                                                        }
+                                                                        setLightEffects(next);
+                                                                    }}
+                                                                />
+                                                                <datalist id={"fx_" + light.entity_id.replace(/\./g, "_")}>
+                                                                    {light.effect_list.map(effect => <option key={effect} value={effect}/>)}
+                                                                </datalist>
+                                                            </div>
+                                                    }
                                                     <div className={"sp-list-actions"}>
                                                         {
                                                             musicOn && (["main", "accent"] as const).map(role => (
@@ -646,6 +690,24 @@ export const SceneEditor: React.FunctionComponent<{
                                                             </button>
                                                         }
                                                         <button
+                                                            className={"sp-chip small scene-light-off" + (lightBrightness[light.entity_id] === 0 ? " active" : "")}
+                                                            title={t("light_off_help")}
+                                                            onClick={() => {
+                                                                const next = {...lightBrightness};
+                                                                if (next[light.entity_id] === 0) {
+                                                                    delete next[light.entity_id];
+                                                                } else {
+                                                                    next[light.entity_id] = 0;
+                                                                    const effects = {...lightEffects};
+                                                                    delete effects[light.entity_id];
+                                                                    setLightEffects(effects);
+                                                                }
+                                                                setLightBrightness(next);
+                                                            }}
+                                                        >
+                                                            {t("light_off")}
+                                                        </button>
+                                                        <button
                                                             className={"sp-chip small scene-light-exclude"}
                                                             onClick={() => {
                                                                 setExclude([...exclude, light.entity_id]);
@@ -670,6 +732,16 @@ export const SceneEditor: React.FunctionComponent<{
                                                 <div key={"ex_" + e} className={"sp-list-row muted"}>
                                                     <div className={"sp-list-main"}>
                                                         <span className={"sp-grow"}>{stateName(e)}</span>
+                                                        <button
+                                                            className={"sp-chip small scene-light-off"}
+                                                            title={t("light_off_help")}
+                                                            onClick={() => {
+                                                                setExclude(exclude.filter(x => x !== e));
+                                                                setLightBrightness({...lightBrightness, [e]: 0});
+                                                            }}
+                                                        >
+                                                            {t("light_off")}
+                                                        </button>
                                                         <button className={"sp-chip small scene-light-include"} onClick={() => setExclude(exclude.filter(x => x !== e))}>
                                                             {t("add_back")}
                                                         </button>
@@ -749,6 +821,7 @@ export function draftFromScene(scene: SavedScene, tun: Tunables, areaId: string 
         keepGroups: scene.keep_groups ?? [],
         optional: scene.optional ?? [],
         lightBrightness: scene.light_brightness ?? {},
+        lightEffects: scene.light_effects ?? {},
         music: scene.music,
         gradient: scene.gradient
     };

@@ -73,6 +73,26 @@ one color like any other lamp. Without Zigbee2MQTT (e.g. Hue Bridge) the lamps g
 The colors of the gradient are exactly the colors of the preset, as saturated as on the other lamps.
 (Up to 3.3, gradients came out pale: Zigbee2MQTT reads gradient colors without the usual sRGB gamma.)
 
+## Effects of a light
+
+A lamp can show its own **effect** instead of the colors of the preset, e.g. a Nanoleaf, Govee or
+WLED effect. Next to each such light there is also an **Off** chip: it sets 0 % brightness, so the light
+goes off when the scene starts. Use it, not **Don't control**, when a scene should switch a lamp off. In the scene editor, each light that reports effects has a field **Effect** under
+**Lights of this scene**; the field suggests the effects of that lamp. Typing a name that the lamp
+does not have is ignored.
+
+A light with an effect gets the effect instead of its color and brightness. **Don't control** still
+wins: a light that is left out does not get the effect. Optional lights get the preset as before.
+
+In a dynamic scene the effect is set once when the scene starts; the light then leaves the dynamic
+scene and keeps its effect. In the service call `scene_studio.apply_preset` and `start_dynamic_scene`
+and in saved scenes, the effects are given as `light_effects`, a map from light to effect name:
+
+```yaml
+light_effects:
+  light.office_ceiling: Moonlight
+```
+
 ## Optional lights
 
 Lights in `optional` take part **only if they are on** when the scene starts. A light that is off

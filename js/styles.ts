@@ -427,6 +427,9 @@ button { font: inherit; color: inherit; }
     text-align: right;
 }
 .sp-num.small input { width: 56px; height: 32px; font-size: 14px; }
+.scene-light-row { flex-wrap: wrap; }
+.scene-light-effect { flex: 0 0 100%; display: flex; align-items: center; gap: 8px; padding: 0 0 4px; }
+.scene-light-effect .sp-input { width: 260px; max-width: 100%; height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
 .sp-unit { color: var(--sp-muted); font-size: 13px; min-width: 14px; }
 
 .sp-search {

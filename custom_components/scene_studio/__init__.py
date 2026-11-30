@@ -4,6 +4,7 @@
 # Optional exclude list, keep_groups and optional lights for apply_preset, start_dynamic_scene
 # and saved scenes. activate_saved_scene can apply a saved scene to other lights (targets).
 # Brightness per light (light_brightness), 0 % turns the light off when the scene starts.
+# Light effects per light (light_effects): the effect of the lamp replaces color and brightness.
 # Import from Scene Presets (import_scene_presets, admins only).
 # Music scenes: colors from the album cover of a media player (music_scenes.py).
 # Gradient lamps get all colors of the preset (gradient.py, option gradient).
@@ -20,7 +21,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .const import *
 
 from .dynamic_scenes import DynamicScene, DynamicSceneManager
-from .presets import apply_preset
+from .presets import apply_preset, apply_light_effects
 from .view import async_setup_view, async_remove_view
 from .util import lights_of_targets, resolve_entity_ids, split_off, turn_off_lights
 from .websocket_api import async_setup_websocket_api
@@ -42,6 +43,9 @@ CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 # 0 = the light is turned off when the scene starts
 LIGHT_BRIGHTNESS = vol.Schema({cv.entity_id: vol.All(vol.Coerce(float), vol.Range(min=0, max=100))})
 
+# Effect per light, e.g. a Nanoleaf or Govee effect from its effect_list; replaces color and brightness
+LIGHT_EFFECTS = vol.Schema({cv.entity_id: cv.string})
+
 APPLY_PRESET_SCHEMA = vol.Schema({
     vol.Required(ATTR_SCENE_PRESET_ID): cv.string,
     vol.Required(ATTR_TARGETS): vol.Any(dict),
@@ -53,6 +57,7 @@ APPLY_PRESET_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
     vol.Optional(ATTR_BRIGHTEN_DEEP): cv.boolean,
@@ -63,6 +68,7 @@ START_DYNAMIC_SCENE_SCHEMA = vol.Schema({
     vol.Required(ATTR_SCENE_PRESET_ID): cv.string,
     vol.Required(ATTR_TARGETS): vol.Any(dict),
     vol.Optional(ATTR_INTERVAL, default=60): vol.Coerce(int),
+    vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_BRIGHTNESS): vol.Coerce(int),
     vol.Optional(ATTR_TRANSITION, default=1): vol.Coerce(int),
     vol.Optional(ATTR_INTERVAL_MIN): vol.All(vol.Coerce(float), vol.Range(min=1)),
@@ -130,6 +136,7 @@ SAVE_SCENE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
     vol.Optional(ATTR_BRIGHTEN_DEEP): cv.boolean,
@@ -251,6 +258,10 @@ async def async_setup(hass, config):
         optional_on, optional_off = split_off(hass, optional_on, light_brightness)
         await turn_off_lights(hass, off_ids + optional_off, transition)
 
+        # Lights with an effect show it instead of the preset (optional lights get the preset as before)
+        light_entity_ids = await apply_light_effects(
+            hass, call.data.get(ATTR_LIGHT_EFFECTS), light_entity_ids, transition)
+
         await apply_preset(
             hass,
             preset_id,
@@ -307,6 +318,9 @@ async def async_setup(hass, config):
         light_entity_ids, off_ids = split_off(hass, light_entity_ids, light_brightness)
         optional_on, optional_off = split_off(hass, optional_on, light_brightness)
         await turn_off_lights(hass, off_ids + optional_off, transition)
+        # Lights with an effect show it once and leave the dynamic scene
+        light_entity_ids = await apply_light_effects(
+            hass, call.data.get(ATTR_LIGHT_EFFECTS), light_entity_ids, transition)
 
         parameters = {
             "preset_id": preset_id,

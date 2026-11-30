@@ -29,6 +29,7 @@ Applies a preset once.
 | `keep_groups` | | Light groups controlled as one light |
 | `optional` | | Lights that take part only if they are on |
 | `light_brightness` | | Brightness in percent per light, e.g. `{light.strip: 20}`; 0 = off at the start |
+| `light_effects` | | Effect per light, e.g. `{light.nanoleaf: Moonlight}`: the effect replaces color and brightness ([details](Lights%20of%20a%20scene.md#effects-of-a-light)) |
 | `gradient` | | Default `true`: gradient lamps in Zigbee2MQTT show all colors of the preset ([details](Lights%20of%20a%20scene.md#gradient-lamps)); `false` = one color |
 | `saturation` | | Color intensity −100 … 100, default 0: more vivid (+) or paler (−) colors, the hue stays ([details](Saved%20scenes.md#color-intensity)) |
 | `brighten_deep` | | `true`: lights in deep colors (red, blue, violet) get more brightness, up to 100 % – see [Deep colors](Saved%20scenes.md#deep-colors) |
@@ -45,7 +46,7 @@ Starts a loop that applies the preset with smart shuffled colors again and again
 | `transition` | | Transition of a color change in seconds |
 | `interval_min`, `interval_max` | | Per-light timing: every light waits a random time in this range ([details](Per-light%20timing.md)) |
 | `transition_min`, `transition_max` | | Per-light timing: random transition in this range |
-| `exclude`, `keep_groups`, `optional`, `light_brightness`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep` | | as for `apply_preset` |
+| `exclude`, `keep_groups`, `optional`, `light_brightness`, `light_effects`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep` | | as for `apply_preset` (effects are set once at the start) |
 
 ### `stop_dynamic_scene`, `stop_dynamic_scenes_for_targets`, `stop_all_dynamic_scenes`
 
