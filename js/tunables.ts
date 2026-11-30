@@ -58,7 +58,7 @@ export type DaytimeState = {
     following: Array<string>
 };
 /** Settings of a time of day scene: the id of a saved scene per phase (day, dusk, night, windows), follow = change with the phase. */
-export type DaytimeSceneSettings = {day?: string, dusk?: string, night?: string, follow?: boolean, [window: string]: string | boolean | undefined};
+export type DaytimeSceneSettings = {day?: string, dusk?: string, night?: string, follow?: boolean, cycle?: boolean, [window: string]: string | boolean | undefined};
 
 /** Built-in preset "Music": the colors come from the album cover of a speaker (added in 3.2). */
 export const MUSIC_PRESET_ID = "b1c7e3d2-2f4a-4c39-9d7e-6a1f0c5e8b42";

@@ -43,7 +43,11 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     time of day scenes: saved scenes with the preset `DAYTIME_PRESET_ID` and `daytime` (a saved scene
     per phase, `follow`). `Daytime.async_activate` starts the scene of the phase through
     `async_activate_scene` (`__init__.py`); with `follow` it stays active until `release_lights`
-    (called next to the one of the music scenes), stop or lights off. `sensor.py` shows the phase
+    (called next to the one of the music scenes), stop or lights off. `sensor.py` shows the phase.
+    3.11: extra time windows (`config["windows"]`, ids as keys next to day/dusk/night; `moments_of`,
+    `day_order`, `fallback_phases` follow the order of the day). Every activation is tracked in `_following`
+    (`Follow.follow` decides whether it changes with the phase); `step` / option `cycle` / service
+    `step_time_of_day_scene` go to the next or previous phase with a scene (`steps`, `Follow.shown`)
   - `soft_fade.py` - soft fade (3.8, 3.10): lights the user marked (store `scene_studio.soft_fade`: steps
     per second per light 1-20, `smoothness` coarse/normal/fine for all; the levels of 3.8 are read as
     1/2/4, `rate_of`) get the color of `apply_preset` in steps around the color wheel (`steps_between`,

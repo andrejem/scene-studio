@@ -89,6 +89,18 @@ Same as turning on the scene entity.
 | `dynamic` | | Override the saved mode: `false` applies a dynamic scene once, `true` starts a static scene as dynamic scene |
 | `targets` | | Apply the scene to these lights instead of its own ([lamp modes](Lamp%20modes.md)); a music scene then uses its current cover colors |
 
+### `step_time_of_day_scene`
+
+Next or previous scene of a running [time of day scene](Time%20of%20day.md), in the order of the day
+(wraps around). If the scene is not running (lights off, another scene started), its scene of the current
+time of day starts.
+
+| Field | Required | Description |
+|---|---|---|
+| `id` | yes | ID of the time of day scene |
+| `direction` | | `next` (default) or `previous` |
+| `targets` | | The same lights as when the scene was started for one lamp only ([lamp modes](Lamp%20modes.md)) |
+
 ### `delete_saved_scene`
 
 | Field | Required | Description |

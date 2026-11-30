@@ -115,6 +115,7 @@ MUSIC_SCHEMA = vol.Schema({
 # (3.11) besides day, dusk and night, a scene can have a scene for every extra time window: vol.Extra
 DAYTIME_SCHEMA = vol.Schema({
     vol.Optional("follow", default=False): cv.boolean,
+    vol.Optional("cycle"): cv.boolean,  # (3.11) starting it again while it runs goes to the next scene
     vol.Extra: vol.Any(None, cv.string),
 })
 
@@ -153,6 +154,12 @@ SAVED_SCENE_ID_SCHEMA = vol.Schema({
 ACTIVATE_SAVED_SCENE_SCHEMA = vol.Schema({
     vol.Required(ATTR_DYNAMIC_SCENE_ID): cv.string,
     vol.Optional(ATTR_DYNAMIC): cv.boolean,
+    vol.Optional(ATTR_TARGETS): vol.Any(dict),
+})
+
+STEP_TIME_OF_DAY_SCENE_SCHEMA = vol.Schema({
+    vol.Required(ATTR_DYNAMIC_SCENE_ID): cv.string,
+    vol.Optional("direction", default="next"): vol.In(["next", "previous"]),
     vol.Optional(ATTR_TARGETS): vol.Any(dict),
 })
 
@@ -429,6 +436,20 @@ async def async_setup(hass, config):
             return
         await async_activate_scene(hass, scene, override, call.data.get(ATTR_DYNAMIC))
 
+    async def step_time_of_day_scene(call):
+        """(3.11) The next or previous scene of a running time of day scene (not running: the current one)."""
+        d = get_data(hass)
+        scene_id = call.data.get(ATTR_DYNAMIC_SCENE_ID)
+        scene = d.saved_scenes.get(scene_id)
+        if scene is None or not is_daytime_scene(scene):
+            raise vol.Invalid(f"Time of day scene '{scene_id}' not found.")
+        override = call.data.get(ATTR_TARGETS)
+        if not override:
+            entity = d.scene_entities.get(scene_id)
+            if entity is not None:
+                entity.mark_activated()
+        await d.daytime.async_activate(scene, override, step=1 if call.data["direction"] == "next" else -1)
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_APPLY_PRESET,
@@ -491,6 +512,13 @@ async def async_setup(hass, config):
         SERVICE_ACTIVATE_SAVED_SCENE,
         activate_saved_scene,
         schema=ACTIVATE_SAVED_SCENE_SCHEMA
+    )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_STEP_TIME_OF_DAY_SCENE,
+        step_time_of_day_scene,
+        schema=STEP_TIME_OF_DAY_SCENE_SCHEMA,
     )
 
     async def import_scene_presets(call):
