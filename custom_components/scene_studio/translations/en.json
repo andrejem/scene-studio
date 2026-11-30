@@ -337,6 +337,10 @@
         "targets": {
           "name": "Targets",
           "description": "Optional. Step only these lights through the scenes of the room (lamp mode); the rest of the room keeps its scene."
+        },
+        "from_scene": {
+          "name": "From scene",
+          "description": "Optional. ID of a saved scene to step from instead of the one remembered (a time of day scene: the scene it started)."
         }
       }
     },

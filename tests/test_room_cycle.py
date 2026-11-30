@@ -94,7 +94,9 @@ async def test_one_lamp_only(hass: HomeAssistant, monkeypatch, userdata):
     await hass.services.async_call("scene_studio", "activate_saved_scene", {"id": ids["Bright"]}, blocking=True)
     await hass.async_block_till_done()
     target = {"entity_id": ["light.b"]}
-    await step(hass, area_id, targets=target)  # the lamp has no scene of its own yet: the first one
+    await step(hass, area_id, targets=target)  # no scene of its own yet: after the scene of the room
+    assert level(hass, "light.b") == LEVEL["Dimmed"]
+    await step(hass, area_id, targets=target)  # then from its own scene
     assert level(hass, "light.b") == LEVEL["Bright"]
     await step(hass, area_id, targets=target)
     assert level(hass, "light.b") == LEVEL["Dimmed"]
@@ -128,3 +130,12 @@ async def test_after_a_restart_the_last_activation_counts(hass: HomeAssistant, m
     runtime(hass).lamp_modes._rooms.clear()  # memory is gone after a restart, the scene entity keeps the time
     await step(hass, area_id)
     assert level(hass) == LEVEL["Bright"]
+
+
+async def test_from_scene_and_response(hass: HomeAssistant, monkeypatch, userdata):
+    area_id, ids = await room(hass, monkeypatch)
+    r = await hass.services.async_call("scene_studio", "step_room_scene",
+                                       {"area_id": area_id, "from_scene": ids["Dimmed"], "targets": {"entity_id": ["light.b"]}},
+                                       blocking=True, return_response=True)
+    assert r == {"scene_id": ids["Bright"], "name": "Bright"}  # after Dimmed comes Bright
+    assert level(hass, "light.b") == LEVEL["Bright"]

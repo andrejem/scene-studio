@@ -174,6 +174,7 @@ STEP_ROOM_SCENE_SCHEMA = vol.Schema({
     vol.Required("area_id"): cv.string,
     vol.Optional("direction", default="next"): vol.In(["next", "previous"]),
     vol.Optional(ATTR_TARGETS): vol.Any(dict),
+    vol.Optional("from_scene"): cv.string,  # (3.13.1) step from this saved scene instead of the one remembered
 })
 
 STOP_DYNAMIC_SCENES_FOR_TARGETS_SCHEMA = vol.Schema({
@@ -466,9 +467,13 @@ async def async_setup(hass, config):
             raise vol.Invalid(f"Area '{area_id}' not found.")
         targets = call.data.get(ATTR_TARGETS)
         scenes = room_cycle.room_scenes(hass, d.saved_scenes, area_id)
-        if targets:
+        current = call.data.get("from_scene")
+        if current and is_daytime_scene(d.saved_scenes.get(current)):
+            current = d.daytime.started_scene(current)  # a time of day scene: the scene it started
+        if not current and targets:
             current = d.lamp_modes.current(_target_lights(targets))
-        else:
+        if not current:
+            # the whole room, or lamps without a scene of their own: from the scene of the room (3.13.1)
             current = room_cycle.current_scene_id(hass, d.saved_scenes, d.daytime, area_id, d.lamp_modes)
         scene = room_cycle.next_in_cycle(scenes, current, 1 if call.data["direction"] == "next" else -1)
         if scene is None:
@@ -476,6 +481,8 @@ async def async_setup(hass, config):
         await hass.services.async_call(DOMAIN, SERVICE_ACTIVATE_SAVED_SCENE,
                                        {ATTR_DYNAMIC_SCENE_ID: scene["id"], **({ATTR_TARGETS: targets} if targets else {})},
                                        blocking=True, context=call.context)
+        # (3.13.1) which scene it started, e.g. for a button that remembers the mode of its lamps
+        return {"scene_id": scene["id"], "name": scene["name"]}
 
     async def step_time_of_day_scene(call):
         """(3.11) The next or previous scene of a running time of day scene (not running: the current one)."""
@@ -560,6 +567,7 @@ async def async_setup(hass, config):
         SERVICE_STEP_ROOM_SCENE,
         step_room_scene,
         schema=STEP_ROOM_SCENE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
 
     hass.services.async_register(

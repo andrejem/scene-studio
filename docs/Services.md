@@ -102,7 +102,11 @@ and music scenes are left out.
 |---|---|---|
 | `area_id` | yes | The room |
 | `direction` | | `next` (default) or `previous` |
-| `targets` | | Step only these lights ([lamp modes](Lamp%20modes.md)); they start after the scene they show, the rest of the room keeps its scene |
+| `targets` | | Step only these lights ([lamp modes](Lamp%20modes.md)); they start after the scene they show (without one: after the scene of the room), the rest of the room keeps its scene |
+| `from_scene` | | ID of a saved scene to step from instead of the one remembered (a time of day scene: the scene it started) – for buttons that remember the mode of their lamps themselves |
+
+Returns the scene it started (`scene_id`, `name`) when called with a response, e.g.
+`response_variable` in a script.
 
 ### `step_time_of_day_scene`
 
