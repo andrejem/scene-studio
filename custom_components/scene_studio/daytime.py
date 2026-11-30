@@ -20,6 +20,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -47,6 +48,9 @@ DEFAULT_CONFIG = {
     "day": {"elevation": 0.0, "earliest": None, "latest": None},
 }
 FOLLOW_TRANSITION = 30  # seconds, a scene that follows the time of day changes slowly
+# (3.11) option cycle: a start within this many seconds of the last one goes to the next scene (like Hue);
+# later starts (e.g. a motion automation) start the scene of the time of day again
+CYCLE_WINDOW = 10
 
 STORAGE_KEY = f"{DOMAIN}.daytime"
 STORAGE_VERSION = 1
@@ -244,9 +248,14 @@ def _valid_time(value) -> bool:
 
 @dataclass
 class Follow:
+    """A time of day scene that is running: its lights are on and no other scene was started on them."""
+
     lights: list[str]
     targets: dict | None  # lamp mode: the scene was applied to these lights only
     unsub: CALLBACK_TYPE | None = None
+    follow: bool = False  # change with the time of day
+    shown: str | None = None  # (3.11) stepped to the scene of this phase; None: the scene of the current phase
+    started: float = 0.0  # time.monotonic() of the last start
 
 
 class Daytime:
@@ -315,8 +324,47 @@ class Daytime:
                 return target
         return None
 
-    async def async_activate(self, scene: dict, targets: dict | None = None, transition: int | None = None) -> None:
-        target = self.scene_for(scene)
+    def steps(self, scene: dict) -> list[str]:
+        """(3.11) The phases with a scene of their own, in the order of the day: what stepping goes through."""
+        settings = scene.get("daytime") or {}
+        result = []
+        for phase in day_order(self.observer, self.config, dt_util.now()):
+            target = self.store.get(settings.get(phase) or "")
+            if target is not None and not is_daytime_scene(target):
+                result.append(phase)
+        return result
+
+    def _phase_shown(self, scene: dict) -> str | None:
+        """The phase whose scene stands for the current phase (the phase itself or the one before it)."""
+        settings = scene.get("daytime") or {}
+        for candidate in fallback_phases(self.observer, self.config, dt_util.now(), self.phase):
+            target = self.store.get(settings.get(candidate) or "")
+            if target is not None and not is_daytime_scene(target):
+                return candidate
+        return None
+
+    def is_running(self, scene_id: str, targets: dict | None = None) -> bool:
+        running = self._following.get(scene_id)
+        return running is not None and running.targets == targets
+
+    async def async_activate(self, scene: dict, targets: dict | None = None, transition: int | None = None,
+                             step: int = 0) -> None:
+        """Start the scene of the current phase. ``step`` (3.11): +1 / -1 go to the next / previous scene of
+        the list while the scene is running; a repeated start does the same with the option ``cycle``."""
+        settings = scene.get("daytime") or {}
+        running = self._following.get(scene["id"]) if self.is_running(scene["id"], targets) else None
+        if not step and running is not None and settings.get("cycle") and time.monotonic() - running.started <= CYCLE_WINDOW:
+            step = 1
+        shown = None
+        if step and running is not None:
+            options = self.steps(scene)
+            current = running.shown or self._phase_shown(scene)
+            if options:
+                index = options.index(current) if current in options else (-1 if step > 0 else 0)
+                shown = options[(index + step) % len(options)]
+                if shown == self._phase_shown(scene):
+                    shown = None  # back at the scene of the current phase
+        target = self.store.get(settings.get(shown) or "") if shown else self.scene_for(scene)
         if target is None:
             _LOGGER.warning("Time of day scene %s has no scene for %s", scene.get("name"), self.phase)
             return
@@ -326,8 +374,8 @@ class Daytime:
             lights = await self._activate(target, targets, transition)
         finally:
             self._internal = False
-        if (scene.get("daytime") or {}).get("follow") and lights:
-            follow = Follow(list(lights), targets)
+        if lights:
+            follow = Follow(list(lights), targets, follow=bool(settings.get("follow")), shown=shown, started=time.monotonic())
             follow.unsub = async_track_state_change_event(self.hass, follow.lights, self._on_light)
             self._following[scene["id"]] = follow
 
@@ -337,6 +385,8 @@ class Daytime:
             if scene is None or not is_daytime_scene(scene):
                 self._stop_following(scene_id)
                 continue
+            if not follow.follow:
+                continue  # running, but does not change with the time of day
             if self.scene_for(scene) is None:
                 continue
             _LOGGER.debug("Time of day scene %s follows to %s", scene.get("name"), self.phase)
@@ -379,7 +429,7 @@ class Daytime:
             follow.unsub()
 
     def following(self) -> list[str]:
-        return list(self._following)
+        return [scene_id for scene_id, follow in self._following.items() if follow.follow]
 
     @callback
     def async_shutdown(self) -> None:

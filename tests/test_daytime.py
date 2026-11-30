@@ -4,6 +4,7 @@ import datetime as dt
 from zoneinfo import ZoneInfo
 
 import pytest
+import voluptuous as vol
 from astral import Observer
 
 from homeassistant.core import HomeAssistant
@@ -281,3 +282,79 @@ def test_the_order_of_the_day_puts_windows_between():
     assert dm.day_order(BERN, config, at(12, 21, 12)) == ["day", "noon", "dusk", "late", "night"]
     # summer: night only by "at the latest", still last
     assert dm.day_order(BERN, SUN_ONLY, at(6, 21, 12))[-1] == "night"
+
+
+# ---------------------------------------------------------------- stepping through the scenes (3.11, #25)
+
+async def cycling(hass, monkeypatch, cycle=True):
+    _, ids = await scenes(hass, monkeypatch)
+    r = await hass.services.async_call("scene_studio", "save_scene", {
+        "name": "Cycling", "preset_id": DAYTIME, "targets": {"entity_id": LIGHTS},
+        "daytime": {**ids, "cycle": cycle},
+    }, blocking=True, return_response=True)
+    return r["scene"]["id"]
+
+
+async def step(hass, scene_id, direction="next", **extra):
+    await hass.services.async_call("scene_studio", "step_time_of_day_scene",
+                                   {"id": scene_id, "direction": direction, **extra}, blocking=True)
+    await hass.async_block_till_done()
+
+
+async def test_starting_again_goes_to_the_next_scene(hass: HomeAssistant, monkeypatch, userdata):
+    auto = await cycling(hass, monkeypatch)
+    set_phase(hass, monkeypatch, "day")
+    seen = []
+    for _ in range(4):
+        await activate(hass, auto)
+        seen.append(brightness(hass))
+    assert seen == [250, 150, 20, 250]  # day, dusk, night, back to day
+    assert auto not in runtime(hass).daytime.following()  # running, but does not change with the time of day
+
+
+async def test_without_cycle_starting_again_keeps_the_scene(hass: HomeAssistant, monkeypatch, userdata):
+    auto = await cycling(hass, monkeypatch, cycle=False)
+    set_phase(hass, monkeypatch, "dusk")
+    await activate(hass, auto)
+    await activate(hass, auto)
+    assert brightness(hass) == 150
+
+
+async def test_step_action_next_and_previous(hass: HomeAssistant, monkeypatch, userdata):
+    auto = await cycling(hass, monkeypatch, cycle=False)
+    set_phase(hass, monkeypatch, "day")
+    await step(hass, auto)  # not running yet: the scene of the current time of day
+    assert brightness(hass) == 250
+    await step(hass, auto, "previous")
+    assert brightness(hass) == 20  # day -> night (wraps around)
+    await step(hass, auto, "next")
+    assert brightness(hass) == 250
+
+
+async def test_a_later_start_is_not_cycling(hass: HomeAssistant, monkeypatch, userdata):
+    auto = await cycling(hass, monkeypatch)
+    set_phase(hass, monkeypatch, "day")
+    await activate(hass, auto)
+    await activate(hass, auto)
+    assert brightness(hass) == 150
+    monkeypatch.setattr(dm, "CYCLE_WINDOW", -1)  # the next start comes too late (e.g. a motion automation)
+    await activate(hass, auto)
+    assert brightness(hass) == 250
+
+
+async def test_after_lights_off_it_starts_with_the_current_time_again(hass: HomeAssistant, monkeypatch, userdata):
+    auto = await cycling(hass, monkeypatch)
+    set_phase(hass, monkeypatch, "day")
+    await activate(hass, auto)
+    await activate(hass, auto)
+    assert brightness(hass) == 150
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHTS}, blocking=True)
+    await hass.async_block_till_done()
+    await activate(hass, auto)
+    assert brightness(hass) == 250
+
+
+async def test_step_needs_a_time_of_day_scene(hass: HomeAssistant, monkeypatch, userdata):
+    _, ids = await scenes(hass, monkeypatch)
+    with pytest.raises(vol.Invalid):
+        await step(hass, ids["day"])

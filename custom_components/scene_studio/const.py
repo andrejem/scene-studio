@@ -37,6 +37,7 @@ ATTR_TRANSITION_RANGE = "transition_range"
 SERVICE_SAVE_SCENE = "save_scene"
 SERVICE_DELETE_SAVED_SCENE = "delete_saved_scene"
 SERVICE_ACTIVATE_SAVED_SCENE = "activate_saved_scene"
+SERVICE_STEP_TIME_OF_DAY_SCENE = "step_time_of_day_scene"  # (3.11) next / previous scene of a time of day scene
 ATTR_NAME = "name"
 ATTR_DYNAMIC = "dynamic"
 ATTR_EXCLUDE = "exclude"

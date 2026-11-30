@@ -250,6 +250,7 @@ export const DaytimeEditor: React.FunctionComponent<{
     const [areaId, setAreaId] = useState<string | undefined>(undefined);
     const [scenes, setScenes] = useState<{[phase: string]: string}>({});
     const [follow, setFollow] = useState(false);
+    const [cycle, setCycle] = useState(false);
     const [state, setState] = useState<DaytimeState | null>(null);
     const [settings, setSettings] = useState(false);
     const [error, setError] = useState("");
@@ -267,12 +268,13 @@ export const DaytimeEditor: React.FunctionComponent<{
         setAreaId(draft.areaId);
         const map: {[phase: string]: string} = {};
         Object.entries(saved).forEach(([key, value]) => {
-            if (key !== "follow") {
+            if (key !== "follow" && key !== "cycle") {
                 map[key] = (value as string) ?? "";
             }
         });
         setScenes({day: "", dusk: "", night: "", ...map});
         setFollow(!!saved.follow);
+        setCycle(!!saved.cycle);
         setSettings(false);
         setError("");
         hass.callWS({type: "scene_studio/get_daytime"}).then(setState).catch(() => setState(null));
@@ -318,7 +320,7 @@ export const DaytimeEditor: React.FunctionComponent<{
 
     const save = async () => {
         const sceneId = editing ? editing.id : newId();
-        const daytime: any = {follow};
+        const daytime: any = {follow, cycle};
         chosen.forEach(p => {
             daytime[p] = scenes[p];
         });
@@ -439,6 +441,8 @@ export const DaytimeEditor: React.FunctionComponent<{
 
                         <SwitchRow label={t("daytime_follow")} value={follow} onChange={setFollow} className={"daytime-follow"}/>
                         <div className={"sp-secondary sp-small"}>{t(follow ? "daytime_follow_help_on" : "daytime_follow_help_off")}</div>
+                        <SwitchRow label={t("daytime_cycle")} value={cycle} onChange={setCycle} className={"daytime-cycle"}/>
+                        <div className={"sp-secondary sp-small"}>{t("daytime_cycle_help")}</div>
 
                         {
                             entityId &&

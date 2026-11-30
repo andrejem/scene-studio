@@ -10,7 +10,8 @@ always starts the fitting scene: bright during the day, dimmed in the evening, a
   When they begin is set **once** for all time of day scenes – by the sun, by the clock, or both.
 - A time of day scene is a normal saved scene with its own scene entity. Wherever a scene can be
   started, it can be used.
-- Optionally the scene **changes with the time of day** while the lights are on.
+- Optionally the scene **changes with the time of day** while the lights are on, and **starting it
+  again** within a few seconds goes to the next scene (like a Hue switch).
 - The current time of day is also available as the sensor `sensor.scene_studio_time_of_day`
   (`day`, `dusk`, `night`), for your own automations.
 
@@ -89,6 +90,26 @@ while its lights are on, it changes to the scene of that time, slowly (30 second
 Dimming a light or changing its color by hand does not end it; the next change of the time of day
 applies the new scene.
 
+## Next scene when started again
+
+Like a Hue switch: with **Next scene when started again** (off by default), starting the scene again
+within 10 seconds goes to the scene of the next time of day – day → noon → dusk → night → day (only the
+times with a scene of their own). A later start (e.g. by a motion automation) or lights off and on again
+starts the scene of the current time of day.
+
+For buttons and automations there is also an action that steps in both directions, with or without this
+option:
+
+```yaml
+action: scene_studio.step_time_of_day_scene
+data:
+  id: 1b2c3d4e-0000-0000-0000-000000000000
+  direction: next  # or previous
+```
+
+A stepped scene stays until you start another one. With **Change with the time of day** it goes back to
+the scene of the time of day when the next one begins.
+
 ## One lamp only
 
 Like every saved scene, a time of day scene can be applied to other lights
@@ -121,6 +142,7 @@ data:
     night: <id of a saved scene>
     noon: <id of a saved scene>  # a time window, its id as set in Times of day
     follow: false
+    cycle: false  # next scene when started again
 ```
 
 The preset cannot be applied directly (`apply_preset`, `start_dynamic_scene`): it has no colors.

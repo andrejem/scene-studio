@@ -56,6 +56,10 @@
           "name": "Brightness per light",
           "description": "Optional. Brightness in percent (0-100) for single lights, e.g. light.led_strip: 20. Overrides the scene brightness for these lights; 0 turns the light off when the scene starts. A value for a group also applies to its lights."
         },
+        "light_effects": {
+          "name": "Effect per light",
+          "description": "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
+        },
         "gradient": {
           "name": "Gradient lamps",
           "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
@@ -133,6 +137,10 @@
         "light_brightness": {
           "name": "Brightness per light",
           "description": "Optional. Brightness in percent (0-100) for single lights, e.g. light.led_strip: 20. Overrides the scene brightness for these lights; 0 turns the light off when the scene starts. A value for a group also applies to its lights."
+        },
+        "light_effects": {
+          "name": "Effect per light",
+          "description": "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
         },
         "gradient": {
           "name": "Gradient lamps",
@@ -252,6 +260,10 @@
           "name": "Brightness per light",
           "description": "Optional. Brightness in percent (0-100) for single lights, e.g. light.led_strip: 20. Overrides the scene brightness for these lights; 0 turns the light off when the scene starts. A value for a group also applies to its lights."
         },
+        "light_effects": {
+          "name": "Effect per light",
+          "description": "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
+        },
         "gradient": {
           "name": "Gradient lamps",
           "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
@@ -303,6 +315,24 @@
         "targets": {
           "name": "Targets",
           "description": "Optional. Apply the saved scene to these lights instead of its own targets (exclude, keep_groups and optional are ignored then). The lights leave running dynamic scenes, the rest of those scenes keeps going."
+        }
+      }
+    },
+    "step_time_of_day_scene": {
+      "name": "Step time of day scene",
+      "description": "Go to the next or previous scene of a running time of day scene, in the order of the day. If it is not running, its scene of the current time of day starts.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID of the time of day scene"
+        },
+        "direction": {
+          "name": "Direction",
+          "description": "Optional. next (default) or previous"
+        },
+        "targets": {
+          "name": "Targets",
+          "description": "Optional. The same lights as when the scene was started for one lamp only (lamp mode)."
         }
       }
     },
