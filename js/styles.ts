@@ -311,7 +311,12 @@ button { font: inherit; color: inherit; }
     background: rgba(0, 0, 0, 0.5);
     color: #fff;
     font-size: 11px;
+    max-width: calc(100% - 16px);
 }
+/* the pencil sits on the right: the badge stops before it and is cut, the pencil stays clickable */
+.tile-action { z-index: 2; }
+.tile-badge.with-action { max-width: calc(100% - 52px); }
+.tile-badge-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
 .tile-new {
     border: 2px dashed var(--sp-line);
     background: transparent;
