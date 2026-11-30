@@ -529,6 +529,11 @@ step_room_scene:
         target:
           entity:
             domain: light
+    from_scene:
+      name: "From scene"
+      description: "Optional. ID of a saved scene to step from instead of the one remembered (a time of day scene: the scene it started)."
+      selector:
+        text: null
 
 step_time_of_day_scene:
   name: "Step time of day scene"

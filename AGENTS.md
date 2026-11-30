@@ -52,7 +52,9 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     like the panel (area of the scene entity, else of its targets), order of `get_all()`, `skip_cycle` /
     time of day / music scenes left out. Current scene: `LampModes` in `entry.runtime_data` remembers the
     scene started last per room (`remember_room`) and per lamp list (`targets`); after a restart the
-    activation time of the scene entities (the 2 s guard of `mark_activated` makes it unreliable for quick presses)
+    activation time of the scene entities (the 2 s guard of `mark_activated` makes it unreliable for quick presses).
+    3.13.1: lamps without a remembered scene step from the scene of the room, `from_scene` overrides,
+    the service returns `scene_id` and `name` (used by Tap Dial)
   - `soft_fade.py` - soft fade (3.8, 3.10): lights the user marked (store `scene_studio.soft_fade`: steps
     per second per light 1-20, `smoothness` coarse/normal/fine for all; the levels of 3.8 are read as
     1/2/4, `rate_of`) get the color of `apply_preset` in steps around the color wheel (`steps_between`,
