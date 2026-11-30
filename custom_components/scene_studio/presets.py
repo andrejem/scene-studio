@@ -150,3 +150,20 @@ async def apply_preset(
         tasks.append(task)
 
     await asyncio.gather(*tasks)
+
+
+async def apply_light_effects(hass, light_effects, light_entity_ids, transition):
+    """Lights with an effect show it instead of the colors and brightness of the preset.
+
+    Returns the lights without an effect; those get the preset as before.
+    """
+    if not light_effects:
+        return list(light_entity_ids)
+    effect_ids = [entity_id for entity_id in light_entity_ids if light_effects.get(entity_id)]
+    for entity_id in effect_ids:
+        await hass.services.async_call(
+            "light", "turn_on",
+            {"entity_id": entity_id, "effect": light_effects[entity_id], "transition": transition},
+            blocking=False,
+        )
+    return [entity_id for entity_id in light_entity_ids if entity_id not in effect_ids]

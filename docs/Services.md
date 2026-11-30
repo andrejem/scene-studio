@@ -29,6 +29,7 @@ Applies a preset once.
 | `keep_groups` | | Light groups controlled as one light |
 | `optional` | | Lights that take part only if they are on |
 | `light_brightness` | | Brightness in percent per light, e.g. `{light.strip: 20}`; 0 = off at the start |
+| `light_effects` | | Effect per light, e.g. `{light.nanoleaf: Moonlight}`: the effect replaces color and brightness ([details](Lights%20of%20a%20scene.md#effects-of-a-light)) |
 | `gradient` | | Default `true`: gradient lamps in Zigbee2MQTT show all colors of the preset ([details](Lights%20of%20a%20scene.md#gradient-lamps)); `false` = one color |
 | `saturation` | | Color intensity −100 … 100, default 0: more vivid (+) or paler (−) colors, the hue stays ([details](Saved%20scenes.md#color-intensity)) |
 | `brighten_deep` | | `true`: lights in deep colors (red, blue, violet) get more brightness, up to 100 % – see [Deep colors](Saved%20scenes.md#deep-colors) |
@@ -45,7 +46,7 @@ Starts a loop that applies the preset with smart shuffled colors again and again
 | `transition` | | Transition of a color change in seconds |
 | `interval_min`, `interval_max` | | Per-light timing: every light waits a random time in this range ([details](Per-light%20timing.md)) |
 | `transition_min`, `transition_max` | | Per-light timing: random transition in this range |
-| `exclude`, `keep_groups`, `optional`, `light_brightness`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep` | | as for `apply_preset` |
+| `exclude`, `keep_groups`, `optional`, `light_brightness`, `light_effects`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep` | | as for `apply_preset` (effects are set once at the start) |
 
 ### `stop_dynamic_scene`, `stop_dynamic_scenes_for_targets`, `stop_all_dynamic_scenes`
 
@@ -75,7 +76,7 @@ Returns the stored scene, including its `id`.
 | `id` | | ID of an existing scene to overwrite (the entity keeps its ID) |
 | `dynamic` | | Start a dynamic scene instead of applying the preset once |
 | `music` | | Only for the preset Music: `media_player` (default: speaker of the scene's room; `any`: whichever speaker is playing), `auto_start` (`never`, `follow`, `always`), `when_on` (start by itself also when a light is on), `resume` (continue when the lights were off and come back on within 30 minutes; default `false`), `focus` (which colors of the cover count: `100` the most vivid ones, `0` the largest areas; default `100`), `roles` (lights that show only the main color or only the accent colors, for example `{"light.ceiling": "main", "light.strip": "accent"}`) – see [music scenes](Music%20scenes.md) |
-| `daytime` | | Only for the preset Time of day: the ID of a saved scene for `day`, `dusk` and `night`, and `follow` (change with the time of day while the lights are on; default `false`) – see [Time of day scenes](Time%20of%20day.md) |
+| `daytime` | | Only for the preset Time of day: the ID of a saved scene for `day`, `dusk` and `night` (and for your own time windows, by their ID), and `follow` (change with the time of day while the lights are on; default `false`) – see [Time of day scenes](Time%20of%20day.md) |
 | all fields of `apply_preset` / `start_dynamic_scene` | | stored with the scene |
 
 ### `activate_saved_scene`

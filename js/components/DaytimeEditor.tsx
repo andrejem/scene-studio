@@ -6,11 +6,17 @@ import HaIcon from "./hass/building_blocks/HaIcon";
 import {SwitchRow} from "./Controls";
 import {Key, Translate} from "../i18n";
 import {
-    DAYTIME_PRESET_ID, DaytimeConfig, DaytimePhase, DaytimeState, PHASES, SavedScene, areaName, newId, sceneAreaId, sceneEntityId, stripRoomName
+    DAYTIME_PRESET_ID, DaytimeConfig, DaytimePhase, DaytimeState, DaytimeWindow, PHASES, SavedScene, areaName, newId, sceneAreaId, sceneEntityId, stripRoomName
 } from "../tunables";
 import {SceneDraft} from "./SceneEditor";
 
 const PHASE_ICON: {[phase: string]: string} = {day: "mdi:white-balance-sunny", dusk: "mdi:weather-sunset", night: "mdi:weather-night"};
+const phaseIcon = (phase: string): string => PHASE_ICON[phase] ?? "mdi:clock-outline";
+const windowsOf = (config?: DaytimeConfig | null): Array<DaytimeWindow> => config?.windows ?? [];
+// the name of a built-in phase or of an extra window (3.11)
+const phaseName = (t: Translate, config: DaytimeConfig | null | undefined, phase: string): string =>
+    (PHASES as Array<string>).includes(phase) ? t(("daytime_" + phase) as Key) : (windowsOf(config).find(w => w.id === phase)?.name ?? phase);
+const newWindowId = (): string => "window-" + Math.random().toString(16).slice(2, 10);
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 // times are shown in the time zone of Home Assistant, not of the browser
@@ -30,12 +36,12 @@ const Upcoming: React.FunctionComponent<{hass: any, t: Translate, state: Daytime
     return (
         <div className={"sp-daytime-next"}>
             <span className={"sp-daytime-now"}>
-                <HaIcon icon={PHASE_ICON[state.phase]} size={18}/>
-                {t("daytime_now", {phase: t(("daytime_" + state.phase) as Key)})}
+                <HaIcon icon={phaseIcon(state.phase)} size={18}/>
+                {t("daytime_now", {phase: phaseName(t, state.config, state.phase)})}
             </span>
-            {state.next.map(n => (
+            {state.next.slice(0, 3).map(n => (
                 <span key={n.phase + n.at} className={"sp-secondary"}>
-                    <HaIcon icon={PHASE_ICON[n.phase]} size={16}/>
+                    <HaIcon icon={phaseIcon(n.phase)} size={16}/>
                     {clock(hass, n.at)}
                 </span>
             ))}
@@ -69,7 +75,12 @@ export const DaytimeSettings: React.FunctionComponent<{
     }, [config]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const setRule = (key: DaytimePhase, change: any) => setConfig(prev => ({...prev, [key]: {...prev[key], ...change}}));
-    const valid = PHASES.every(key => config[key].elevation !== null || config[key].earliest || config[key].latest);
+    const windows = windowsOf(config);
+    const setWindow = (id: string, change: any) => setConfig(prev => ({
+        ...prev, windows: windowsOf(prev).map(w => w.id === id ? {...w, ...change} : w)
+    }));
+    const valid = PHASES.every(key => config[key].elevation !== null || config[key].earliest || config[key].latest)
+        && windows.every(w => w.name.trim() && (w.elevation !== null || w.earliest || w.latest));
 
     const save = () => {
         setBusy(true);
@@ -145,6 +156,67 @@ export const DaytimeSettings: React.FunctionComponent<{
                             </div>
                         );
                     })}
+                    <div className={"sp-daytime-windows"}>
+                        <div className={"sp-field-label"}>{t("daytime_windows")}</div>
+                        <div className={"sp-secondary sp-small"}>{t("daytime_windows_help")}</div>
+                        {windows.map(w => (
+                            <div key={w.id} className={"sp-daytime-rule daytime-window"}>
+                                <div className={"sp-daytime-rule-head"}>
+                                    <HaIcon icon={"mdi:clock-outline"} size={20}/>
+                                    <input
+                                        type={"text"}
+                                        className={"sp-input daytime-window-name"}
+                                        value={w.name}
+                                        placeholder={t("daytime_window_name")}
+                                        maxLength={40}
+                                        onChange={(e) => setWindow(w.id, {name: e.target.value})}
+                                    />
+                                    <span className={"sp-grow"}/>
+                                    <button className={"sp-icon-btn daytime-window-remove"} aria-label={t("daytime_window_remove")} title={t("daytime_window_remove")}
+                                            onClick={() => setConfig(prev => ({...prev, windows: windowsOf(prev).filter(x => x.id !== w.id)}))}>
+                                        <HaIcon icon={"mdi:close"} size={20}/>
+                                    </button>
+                                </div>
+                                <div className={"sp-daytime-rule-fields"}>
+                                    <label className={"sp-field"}>
+                                        <span className={"sp-field-label"}>{t("daytime_window_direction")}</span>
+                                        <select className={"sp-input daytime-window-direction"} value={w.direction}
+                                                onChange={(e) => setWindow(w.id, {direction: e.target.value})}>
+                                            <option value={"evening"}>{t("daytime_window_evening")}</option>
+                                            <option value={"morning"}>{t("daytime_window_morning")}</option>
+                                        </select>
+                                    </label>
+                                    <label className={"sp-field"}>
+                                        <span className={"sp-field-label"}>{t(w.direction === "morning" ? "daytime_sun_above" : "daytime_sun_below")}</span>
+                                        <span className={"sp-daytime-sun"}>
+                                            <input type={"number"} className={"sp-input daytime-window-elevation"} min={-60} max={60} step={1} placeholder={"–"}
+                                                   value={w.elevation !== null ? String(w.elevation) : ""}
+                                                   onChange={(e) => setWindow(w.id, {elevation: e.target.value === "" ? null : Number(e.target.value)})}/>
+                                            <span className={"sp-secondary"}>°</span>
+                                        </span>
+                                    </label>
+                                    <label className={"sp-field"}>
+                                        <span className={"sp-field-label"}>{t("daytime_earliest")}</span>
+                                        <input type={"time"} className={"sp-input daytime-window-earliest"} value={w.earliest ?? ""}
+                                               onChange={(e) => setWindow(w.id, {earliest: e.target.value || null})}/>
+                                    </label>
+                                    <label className={"sp-field"}>
+                                        <span className={"sp-field-label"}>{t("daytime_latest")}</span>
+                                        <input type={"time"} className={"sp-input daytime-window-latest"} value={w.latest ?? ""}
+                                               onChange={(e) => setWindow(w.id, {latest: e.target.value || null})}/>
+                                    </label>
+                                </div>
+                            </div>
+                        ))}
+                        <button className={"sp-btn daytime-window-add"} disabled={windows.length >= 12}
+                                onClick={() => setConfig(prev => ({
+                                    ...prev,
+                                    windows: [...windowsOf(prev), {id: newWindowId(), name: "", direction: "evening", elevation: null, earliest: "12:00", latest: null}]
+                                }))}>
+                            <HaIcon icon={"mdi:plus"} size={18}/>
+                            {t("daytime_window_add")}
+                        </button>
+                    </div>
                     <div className={"sp-field"}>
                         <span className={"sp-field-label"}>{t("daytime_result")}</span>
                         <Upcoming hass={hass} t={t} state={preview}/>
@@ -193,7 +265,13 @@ export const DaytimeEditor: React.FunctionComponent<{
         const saved = draft.scene?.daytime ?? {};
         setName(draft.name);
         setAreaId(draft.areaId);
-        setScenes({day: saved.day ?? "", dusk: saved.dusk ?? "", night: saved.night ?? ""});
+        const map: {[phase: string]: string} = {};
+        Object.entries(saved).forEach(([key, value]) => {
+            if (key !== "follow") {
+                map[key] = (value as string) ?? "";
+            }
+        });
+        setScenes({day: "", dusk: "", night: "", ...map});
         setFollow(!!saved.follow);
         setSettings(false);
         setError("");
@@ -213,7 +291,11 @@ export const DaytimeEditor: React.FunctionComponent<{
     });
     const inRoom = choices.filter(c => areaId && c.room === areaId);
     const others = choices.filter(c => !(areaId && c.room === areaId));
-    const chosen = PHASES.filter(p => scenes[p] && choices.some(c => c.id === scenes[p]));
+    // the built-in phases, then the extra time windows (3.11)
+    const known: Array<string> = [...PHASES, ...windowsOf(state?.config).map(w => w.id)];
+    // in the order of the day when the server sends it (windows between day, dusk and night)
+    const phases: Array<string> = state?.order ? [...state.order.filter(p => known.includes(p)), ...known.filter(p => !state.order!.includes(p))] : known;
+    const chosen = phases.filter(p => scenes[p] && choices.some(c => c.id === scenes[p]));
     const canSave = !!name.trim() && chosen.length > 0 && !busy;
     const entityId = editing ? sceneEntityId(hass, editing.id) : undefined;
 
@@ -321,12 +403,12 @@ export const DaytimeEditor: React.FunctionComponent<{
                         </div>
 
                         <div className={"sp-daytime-phases"}>
-                            {PHASES.map(phase => (
+                            {phases.map(phase => (
                                 <label key={phase} className={"sp-daytime-phase daytime-phase-" + phase + (state?.phase === phase ? " now" : "")}>
                                     <span className={"sp-daytime-phase-label"}>
-                                        <HaIcon icon={PHASE_ICON[phase]} size={22}/>
+                                        <HaIcon icon={phaseIcon(phase)} size={22}/>
                                         <span>
-                                            <span className={"sp-strong"}>{t(("daytime_" + phase) as Key)}</span>
+                                            <span className={"sp-strong"}>{phaseName(t, state?.config, phase)}</span>
                                             <span className={"sp-secondary sp-small"}>
                                                 {state?.phase === phase ? t("daytime_is_now") : (next(phase) ? t("daytime_from", {time: clock(hass, next(phase)!.at)}) : "")}
                                             </span>

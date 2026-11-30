@@ -311,7 +311,12 @@ button { font: inherit; color: inherit; }
     background: rgba(0, 0, 0, 0.5);
     color: #fff;
     font-size: 11px;
+    max-width: calc(100% - 16px);
 }
+/* the pencil sits on the right: the badge stops before it and is cut, the pencil stays clickable */
+.tile-action { z-index: 2; }
+.tile-badge.with-action { max-width: calc(100% - 52px); }
+.tile-badge-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
 .tile-new {
     border: 2px dashed var(--sp-line);
     background: transparent;
@@ -427,6 +432,9 @@ button { font: inherit; color: inherit; }
     text-align: right;
 }
 .sp-num.small input { width: 56px; height: 32px; font-size: 14px; }
+.scene-light-row { flex-wrap: wrap; }
+.scene-light-effect { flex: 0 0 100%; display: flex; align-items: center; gap: 8px; padding: 0 0 4px; }
+.scene-light-effect .sp-input { width: 260px; max-width: 100%; height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
 .sp-unit { color: var(--sp-muted); font-size: 13px; min-width: 14px; }
 
 .sp-search {
@@ -607,6 +615,8 @@ button { font: inherit; color: inherit; }
 .sp-daytime-rule-head { display: flex; align-items: center; gap: 8px; }
 .sp-daytime-rule-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .sp-daytime-sun { display: flex; align-items: center; gap: 6px; }
+.sp-daytime-windows { display: flex; flex-direction: column; gap: 10px; }
+.sp-daytime-windows .daytime-window-name { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 480px) {
     .sp-daytime-phase { grid-template-columns: 1fr; gap: 8px; }
     .sp-daytime-rule-fields { grid-template-columns: 1fr 1fr; }

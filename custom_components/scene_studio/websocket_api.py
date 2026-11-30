@@ -19,7 +19,7 @@ from .soft_fade import LEVELS as SOFT_FADE_LEVELS, MAX_RATE as SOFT_FADE_MAX, MI
 from .soft_fade import SMOOTHNESS as SOFT_FADE_SMOOTHNESS
 
 from homeassistant.util import dt as dt_util
-from .daytime import next_changes, normalize, phase_at
+from .daytime import day_order, next_changes, normalize, phase_at
 
 LIGHT_COLOR = vol.Schema({vol.Required("x"): vol.Coerce(float), vol.Required("y"): vol.Coerce(float)})
 
@@ -64,7 +64,9 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
         return {
             "phase": daytime.phase,
             "config": daytime.config,
-            "next": [{"phase": phase, "at": when.isoformat()} for phase, when in daytime.changes(3)],
+            # every phase once (3.11: with the time windows), so each one shows when it begins next
+            "next": [{"phase": phase, "at": when.isoformat()} for phase, when in daytime.changes(3 + len(daytime.config["windows"]))],
+            "order": daytime.order(),
             "following": daytime.following(),
         }
 
@@ -129,10 +131,21 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
         vol.Optional("earliest"): vol.Any(None, cv.string),
         vol.Optional("latest"): vol.Any(None, cv.string),
     })
+    # (3.11) extra time windows: an id (kept if valid), a name, evening or morning, and a limit
+    DAYTIME_WINDOW = vol.Schema({
+        vol.Optional("id"): vol.Any(None, cv.string),
+        vol.Required("name"): cv.string,
+        vol.Optional("direction"): vol.Any(None, vol.In(["evening", "morning"])),
+        **DAYTIME_RULE.schema,
+    })
+    DAYTIME_CONFIG = vol.Schema({
+        **{vol.Optional(key): DAYTIME_RULE for key in ("dusk", "night", "day")},
+        vol.Optional("windows"): [DAYTIME_WINDOW],
+    })
 
     @websocket_api.websocket_command({
         vol.Required("type"): "scene_studio/set_daytime",
-        vol.Required("config"): vol.Schema({vol.Optional(key): DAYTIME_RULE for key in ("dusk", "night", "day")}),
+        vol.Required("config"): DAYTIME_CONFIG,
     })
     @websocket_api.require_admin
     @websocket_api.async_response
@@ -149,7 +162,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
 
     @websocket_api.websocket_command({
         vol.Required("type"): "scene_studio/preview_daytime",
-        vol.Required("config"): vol.Schema({vol.Optional(key): DAYTIME_RULE for key in ("dusk", "night", "day")}),
+        vol.Required("config"): DAYTIME_CONFIG,
     })
     @websocket_api.callback
     def ws_preview_daytime(hass, connection, msg) -> None:
@@ -164,7 +177,8 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
         connection.send_result(msg["id"], {
             "phase": phase_at(observer, config, now),
             "config": config,
-            "next": [{"phase": phase, "at": when.isoformat()} for phase, when in next_changes(observer, config, now, 3)],
+            "next": [{"phase": phase, "at": when.isoformat()} for phase, when in next_changes(observer, config, now, 3 + len(config["windows"]))],
+            "order": day_order(observer, config, now),
         })
 
     websocket_api.async_register_command(_hass, ws_preview_daytime)
@@ -195,6 +209,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
                 "optional": entity_id in optional_ids,
                 "gradient": bool(gradients and gradients.is_gradient(entity_id)),
                 "soft_fade": data.soft_fade.level_of(entity_id) if data is not None else None,
+                "effect_list": [effect for effect in (state.attributes.get("effect_list") or []) if effect] if state else [],
             })
         result.sort(key=lambda light: light["name"].lower())
         connection.send_result(msg["id"], {"lights": result})

@@ -47,15 +47,18 @@ export type DaytimePhase = "day" | "dusk" | "night";
 export const PHASES: Array<DaytimePhase> = ["day", "dusk", "night"];
 /** One limit: the sun passes this elevation, not before "earliest" and at the latest at "latest" (HH:MM). */
 export type DaytimeRule = {elevation: number | null, earliest: string | null, latest: string | null};
-export type DaytimeConfig = {[phase in DaytimePhase]: DaytimeRule};
+// Extra time windows (3.11): a name, evening or morning, and a limit like the built-in phases
+export type DaytimeWindow = DaytimeRule & {id: string, name: string, direction: "evening" | "morning"};
+export type DaytimeConfig = {[phase in DaytimePhase]: DaytimeRule} & {windows?: Array<DaytimeWindow>};
 export type DaytimeState = {
-    phase: DaytimePhase,
+    phase: string,
     config: DaytimeConfig,
-    next: Array<{phase: DaytimePhase, at: string}>,
+    next: Array<{phase: string, at: string}>,
+    order?: Array<string>,
     following: Array<string>
 };
-/** Settings of a time of day scene: the id of a saved scene per phase, follow = change with the phase. */
-export type DaytimeSceneSettings = {day?: string, dusk?: string, night?: string, follow?: boolean};
+/** Settings of a time of day scene: the id of a saved scene per phase (day, dusk, night, windows), follow = change with the phase. */
+export type DaytimeSceneSettings = {day?: string, dusk?: string, night?: string, follow?: boolean, [window: string]: string | boolean | undefined};
 
 /** Built-in preset "Music": the colors come from the album cover of a speaker (added in 3.2). */
 export const MUSIC_PRESET_ID = "b1c7e3d2-2f4a-4c39-9d7e-6a1f0c5e8b42";

@@ -5,11 +5,11 @@ Other integrations and automations can use it, so the whole home shares one defi
 
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .daytime import PHASES, Daytime
+from .daytime import Daytime
 from .data import SceneStudioConfigEntry
 
 
@@ -22,8 +22,6 @@ class DaytimeSensor(SensorEntity):
     _attr_has_entity_name = False
     _attr_name = "Scene Studio time of day"
     _attr_translation_key = "daytime"
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = list(PHASES)
     _attr_unique_id = "scene_studio_daytime"
     _attr_icon = "mdi:theme-light-dark"
 
@@ -35,6 +33,10 @@ class DaytimeSensor(SensorEntity):
 
     @property
     def native_value(self) -> str:
+        # an extra time window (3.11) shows its name
+        for window in self._daytime.config.get("windows", []):
+            if window["id"] == self._daytime.phase:
+                return window["name"]
         return self._daytime.phase
 
     @property

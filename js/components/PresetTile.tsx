@@ -115,9 +115,9 @@ export const PresetTile :React.FunctionComponent<{
             }
             {
                 badge &&
-                <span className={"tile-badge"} style={actionIcon && onFavClick ? {left: "40px"} : undefined}>
+                <span className={"tile-badge" + (actionIcon && onActionClick && !onFavClick ? " with-action" : "")} style={actionIcon && onFavClick ? {left: "40px"} : undefined}>
                     <HaIcon icon={badgeIcon ?? "mdi:motion-play-outline"} size={14}/>
-                    {badge}
+                    <span className={"tile-badge-text"}>{badge}</span>
                 </span>
             }
 

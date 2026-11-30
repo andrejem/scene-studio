@@ -211,10 +211,73 @@ async def test_settings_over_websocket(hass: HomeAssistant, monkeypatch, userdat
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": "scene_studio/get_daytime"})
     result = (await client.receive_json())["result"]
-    assert result["phase"] in ("day", "dusk", "night") and result["config"] == dm.DEFAULT_CONFIG and result["next"]
+    assert result["phase"] in ("day", "dusk", "night") and result["config"] == {**dm.DEFAULT_CONFIG, "windows": []} and result["next"]
 
     await client.send_json({"id": 2, "type": "scene_studio/set_daytime", "config": {
         "night": {"elevation": -25, "earliest": "22:00", "latest": "23:30"}}})
     result = (await client.receive_json())["result"]
     assert result["config"]["night"] == {"elevation": -25.0, "earliest": "22:00", "latest": "23:30"}
     assert runtime(hass).daytime.config["night"]["earliest"] == "22:00"
+
+
+# ---------------------------------------------------------------- extra time windows (3.11)
+
+NOON = {"id": "noon", "name": "Noon", "direction": "morning", "earliest": "12:00"}
+WITH_NOON = normalize({**{k: WINDOW[k] for k in ("dusk", "night", "day")}, "windows": [NOON]})
+
+
+def test_a_window_begins_its_own_phase():
+    assert phase_at(BERN, WITH_NOON, at(12, 21, 11, 59)) == "day"
+    assert phase_at(BERN, WITH_NOON, at(12, 21, 12, 0)) == "noon"
+    assert phase_at(BERN, WITH_NOON, at(12, 21, 17)) == "dusk"
+    assert [phase for phase, _ in next_changes(BERN, WITH_NOON, at(12, 21, 9), 3)] == ["noon", "dusk", "night"]
+
+
+def test_fallback_follows_the_order_of_the_day():
+    now = at(12, 21, 12)
+    assert dm.fallback_phases(BERN, WITH_NOON, now, "night") == ["night", "dusk", "noon", "day"]
+    assert dm.fallback_phases(BERN, WITH_NOON, now, "noon") == ["noon", "day"]
+    assert dm.fallback_phases(BERN, WITH_NOON, now, "day") == ["day"]
+    assert dm.fallback_phases(BERN, WITH_NOON, now, "unknown") == ["unknown", "day"]
+
+
+def test_windows_are_repaired():
+    config = normalize({"windows": [
+        {"id": "day", "name": "Clash", "earliest": "09:00"},  # reserved id: a new one
+        {"id": "ok", "name": "  Ok  ", "direction": "sideways", "earliest": "10:00"},
+        {"name": "", "earliest": "10:00"},  # no name
+        {"name": "No limit"},  # no limit
+        "junk",
+    ] + [{"name": f"W{i}", "earliest": "10:00"} for i in range(20)]})
+    windows = config["windows"]
+    assert len(windows) == dm.MAX_WINDOWS
+    assert windows[0]["id"] not in dm.PHASES and windows[0]["name"] == "Clash"
+    assert windows[1] == {"id": "ok", "name": "Ok", "direction": "evening", "elevation": None, "earliest": "10:00", "latest": None}
+
+
+async def test_a_window_has_its_own_scene(hass: HomeAssistant, monkeypatch, userdata):
+    _, ids = await scenes(hass, monkeypatch)
+    import custom_components.scene_studio.file_utils as fu
+    PRESET_FOR_NOON = [p["id"] for p in fu.PRESET_DATA["presets"] if not p.get("music") and not p.get("daytime")][3]
+    noon = await hass.services.async_call("scene_studio", "save_scene", {
+        "name": "Noon", "preset_id": PRESET_FOR_NOON, "targets": {"entity_id": LIGHTS}, "brightness": 90,
+    }, blocking=True, return_response=True)
+    await runtime(hass).daytime.async_set_config({"windows": [NOON]})
+    auto = await hass.services.async_call("scene_studio", "save_scene", {
+        "name": "With noon", "preset_id": DAYTIME, "targets": {"entity_id": LIGHTS},
+        "daytime": {"day": ids["day"], "noon": noon["scene"]["id"]},
+    }, blocking=True, return_response=True)
+    set_phase(hass, monkeypatch, "noon")
+    await activate(hass, auto["scene"]["id"])
+    assert brightness(hass) == 90
+    set_phase(hass, monkeypatch, "dusk")  # no scene for dusk: the phase before it, noon
+    await activate(hass, auto["scene"]["id"])
+    assert brightness(hass) == 90
+
+
+def test_the_order_of_the_day_puts_windows_between():
+    late = {"id": "late", "name": "Late", "direction": "evening", "earliest": "21:00", "elevation": None}
+    config = normalize({**{k: WINDOW[k] for k in ("dusk", "night", "day")}, "windows": [NOON, late]})
+    assert dm.day_order(BERN, config, at(12, 21, 12)) == ["day", "noon", "dusk", "late", "night"]
+    # summer: night only by "at the latest", still last
+    assert dm.day_order(BERN, SUN_ONLY, at(6, 21, 12))[-1] == "night"
