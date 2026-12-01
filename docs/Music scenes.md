@@ -33,7 +33,7 @@ A new cover means new colors. When the music stops, the lights go back to how th
 1. Open **Scene Studio** → **Scenes** → **New scene** in the room you want.
 2. Under **Preset**, tap **Change** and choose **Music** (category *Basics*).
 3. Choose the lights under **Apply to**, usually the room.
-4. Under **Music**, check the settings:
+4. In the section **Music**, check the settings:
    - **Speaker**: *Automatic* uses the speaker in the scene's room. Choose one if the room has
      several or if the speaker is in another room. *Any speaker that is playing* takes the cover of
      whichever speaker plays – music in the kitchen colors the office too (see below).
@@ -80,7 +80,7 @@ cannot be read at all.
 
 ### Main and accent lights
 
-In the list of lights of the scene, every light has the buttons **Main** and **Accent**:
+In the section **Light details**, the mask of every light has **Role with music**:
 
 - **Main**: the light shows only the main color (with two close variants, so a dynamic scene still
   moves gently). Good for the ceiling and large lights that set the mood.
@@ -91,6 +91,42 @@ In the list of lights of the scene, every light has the buttons **Main** and **A
 A cover with a single color has no real accent: accent lights then get a color a bit next to the
 main color. Gradient lamps (Hue Signe, Play gradient …) keep showing all colors as a gradient,
 starting with the color of their role. A role given to a group applies to its lights.
+
+### Effects by cover color
+
+Lights with effects of their own (Nanoleaf, Govee, WLED …) or with
+[WLED presets](Lights%20of%20a%20scene.md#wled-presets) can react to the color of the cover: fire
+for red and orange covers, an ocean effect for blue ones. The section **Effects by cover color**
+lists these lights; tap one to set its rules.
+
+<img src="../img/music-cover-rules.png" width="320" alt="Rules of a light: effect or preset for cover colors">
+
+- A **rule** is an effect or a WLED preset and the cover colors it is for. A light can have several
+  rules; each color belongs to one rule per light at most.
+- The colors of a cover are sorted into ten groups: red, orange, yellow, green, turquoise, blue,
+  purple, pink, white (covers without color) and dark (dark covers without color).
+- Every light checks **the cover color it stands for**: a main light the main color, an accent
+  light an accent color, lights without a role the colors of the cover one after the other. So one
+  cover can give fire on one lamp and an ocean on the other.
+- If the color has a rule, the light shows the effect or preset and leaves the color changes of the
+  scene meanwhile. If not, it shows the cover colors as before. WLED effects are drawn in the cover
+  color.
+- A color close to the border of two groups stays in the group of the last cover, so two covers in
+  almost the same orange do not switch between two effects.
+- When the music scene ends, the lights return to their state before, and the effect a light had
+  before the first rule comes back (for WLED e.g. *Solid*).
+
+In a service call the rules are part of `music`:
+
+```yaml
+music:
+  color_rules:
+    light.wled_strip:
+      - colors: [red, orange, yellow]
+        effect: Fire 2012
+      - colors: [blue, turquoise]
+        preset: Party
+```
 
 ## What happens when
 

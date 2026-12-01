@@ -36,8 +36,10 @@ administrator.
 
 **2. The scenes**
 
-In the scene editor turn on **Colors by place in the room**. The scene shows the plan of its room
-with the picture of the preset over it; the picture is cut to the format of the plan. If lights of
+In the scene editor open the section **Room canvas** and turn on **Colors by place in the room**.
+The scene shows the plan of its room with the picture of the preset over it; the picture is cut to
+the format of the plan. Every placed light is drawn in the color it will get (for music scenes the
+colors come with the cover). If lights of
 the scene have no place yet, the editor says so – the symbol next to it opens the room plan.
 **Try** shows the result on the lights.
 

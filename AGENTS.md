@@ -43,6 +43,11 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     light the preset color that belongs to the picture at its place. `apply_preset(spatial=...)` uses it;
     dynamic scenes add `since` and `period` so the picture moves (`shift_of`). Music scenes put the cover
     into the runtime preset as `field`. Without `spatial` or without places nothing changes.
+  - `wled.py` - WLED presets per light (4.0, `light_presets`): the preset select of a WLED device is found over
+    the device of the light (entity registry, never by name); a preset replaces color and brightness like an effect.
+  - `cover_rules.py` - effects / WLED presets by cover color (4.0, music scenes, `music.color_rules`): ten color
+    groups with hysteresis, the cover color each light stands for (main, accent, the colors in turn), matching
+    rules. `music_scenes.py` applies them (`_rule_actions`): lights with a matching rule leave the scene meanwhile.
   - `daytime.py` - time of day (3.7): the phases day, dusk, night from sun elevation and clock times
     (`limits_of`, `phase_at`, `next_changes`; settings in their own store, one for the integration) and
     time of day scenes: saved scenes with the preset `DAYTIME_PRESET_ID` and `daytime` (a saved scene
@@ -99,7 +104,7 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
   `App.tsx` tabs and data, `pages/ScenesPage.tsx` saved scenes by room, `pages/PresetApplyPage.tsx`
   presets tab, `components/SceneEditor.tsx` scene editor, `components/Controls.tsx` form controls,
   `components/RunningStrip.tsx` running dynamic scenes, `components/PhotoPresetDialog.tsx` presets
-  from photos, `components/ImportBanner.tsx` import from Scene Presets, `components/SoftFadeDialog.tsx` the list of lights with soft fade (icon in the header), `components/RoomCanvas.tsx` room canvas: `RoomPlanDialog` sets up the plan of a room (opened from the
+  from photos, `components/ImportBanner.tsx` import from Scene Presets, `components/SoftFadeDialog.tsx` the list of lights with soft fade (icon in the header), `components/LampDetails.tsx` light details of the scene editor (4.0: one row per light, own mask per light), `components/CoverRules.tsx` rules by cover color of a light (music scenes), `components/RoomCanvas.tsx` room canvas: `RoomPlanDialog` sets up the plan of a room (opened from the
   room headings of the scenes tab and from the scene editor, saves by itself), `RoomCanvas` with `preview` shows
   it read-only in the scene editor, `components/DaytimeEditor.tsx`
   editor of time of day scenes and the settings of the phases (opened instead of the scene editor for
