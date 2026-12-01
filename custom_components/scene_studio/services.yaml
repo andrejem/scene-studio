@@ -82,6 +82,12 @@ apply_preset:
       example: '{"light.nanoleaf_shapes": "Northern Lights"}'
       selector:
         object:
+    light_presets:
+      name: "WLED preset per light"
+      description: "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+      example: '{"light.wled_strip": "Fireplace"}'
+      selector:
+        object:
     gradient:
       name: "Gradient lamps"
       description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
@@ -236,6 +242,12 @@ start_dynamic_scene:
       name: "Effect per light"
       description: "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
       example: '{"light.nanoleaf_shapes": "Northern Lights"}'
+      selector:
+        object:
+    light_presets:
+      name: "WLED preset per light"
+      description: "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+      example: '{"light.wled_strip": "Fireplace"}'
       selector:
         object:
     gradient:
@@ -434,6 +446,12 @@ save_scene:
       name: "Effect per light"
       description: "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
       example: '{"light.nanoleaf_shapes": "Northern Lights"}'
+      selector:
+        object:
+    light_presets:
+      name: "WLED preset per light"
+      description: "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+      example: '{"light.wled_strip": "Fireplace"}'
       selector:
         object:
     gradient:

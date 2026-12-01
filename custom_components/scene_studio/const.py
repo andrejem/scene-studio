@@ -47,6 +47,8 @@ ATTR_OPTIONAL = "optional"
 # Brightness per light in a scene: {entity_id: percent 1-100}, overrides the scene brightness
 ATTR_LIGHT_BRIGHTNESS = "light_brightness"
 ATTR_LIGHT_EFFECTS = "light_effects"
+# WLED preset per light (4.0): {entity_id: preset name}, replaces color and brightness like an effect
+ATTR_LIGHT_PRESETS = "light_presets"
 
 # Added by andrejem (2026): import from Scene Presets
 SERVICE_IMPORT_SCENE_PRESETS = "import_scene_presets"

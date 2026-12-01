@@ -18,6 +18,7 @@ from .data import find_data
 from .soft_fade import LEVELS as SOFT_FADE_LEVELS, MAX_RATE as SOFT_FADE_MAX, MIN_RATE as SOFT_FADE_MIN
 from .soft_fade import SMOOTHNESS as SOFT_FADE_SMOOTHNESS
 from .spatial import PlanError
+from .wled import preset_list
 
 from homeassistant.util import dt as dt_util
 from .daytime import day_order, next_changes, normalize, phase_at
@@ -257,6 +258,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
                 "gradient": bool(gradients and gradients.is_gradient(entity_id)),
                 "soft_fade": data.soft_fade.level_of(entity_id) if data is not None else None,
                 "effect_list": [effect for effect in (state.attributes.get("effect_list") or []) if effect] if state else [],
+                "preset_list": preset_list(hass, entity_id),
             })
         result.sort(key=lambda light: light["name"].lower())
         connection.send_result(msg["id"], {"lights": result})

@@ -40,11 +40,20 @@ export const SwitchRow: React.FunctionComponent<{
     value: boolean,
     onChange: (value: boolean) => void,
     indent?: boolean,
-    className?: string
-}> = ({label, value, onChange, indent, className}) => {
+    className?: string,
+    /** a short second line below the label */
+    sub?: string
+}> = ({label, value, onChange, indent, className, sub}) => {
     return (
         <label className={"sp-option-row " + (indent ? "indent " : "") + (className ?? "")}>
-            <span>{label}</span>
+            {
+                sub ?
+                    <span className={"sp-option-text"}>
+                        <span>{label}</span>
+                        <span className={"sp-secondary sp-small"}>{sub}</span>
+                    </span> :
+                    <span>{label}</span>
+            }
             <HaSwitch value={value} onValueChanged={onChange}/>
         </label>
     );
@@ -291,19 +300,31 @@ export const MoreOptions: React.FunctionComponent<{
     t: Translate,
     tun: Tunables,
     set: SetTunable,
-    onReset?: () => void
-}> = ({t, tun, set, onReset}) => {
+    onReset?: () => void,
+    /** only one half (4.0, scene editor): "colors" = shuffle, "timing" = transition and interval */
+    part?: "colors" | "timing",
+    /** false: options for experts are hidden unless they are in use (Home Assistant "advanced mode") */
+    advanced?: boolean
+}> = ({t, tun, set, onReset, part, advanced}) => {
     const s = t("unit_s");
+    const expert = advanced !== false;
+    const colors = part !== "timing";
+    const timing = part !== "colors";
     return (
         <div className={"sp-options"}>
             {
-                !tun.dynamic &&
+                !tun.dynamic && colors &&
                 <>
                     <SwitchRow label={t("shuffle")} value={tun.shuffle} onChange={v => set("shuffle", v)} className={"opt-shuffle"}/>
                     {
-                        tun.shuffle &&
+                        tun.shuffle && (expert || tun.smartShuffle) &&
                         <SwitchRow indent label={t("smart_shuffle")} value={tun.smartShuffle} onChange={v => set("smartShuffle", v)}/>
                     }
+                </>
+            }
+            {
+                !tun.dynamic && timing &&
+                <>
                     <SwitchRow label={t("custom_transition")} value={tun.customTransition} onChange={v => set("customTransition", v)}/>
                     {
                         tun.customTransition &&
@@ -312,9 +333,12 @@ export const MoreOptions: React.FunctionComponent<{
                 </>
             }
             {
-                tun.dynamic &&
+                tun.dynamic && timing &&
                 <>
-                    <SwitchRow label={t("per_light_timing")} value={tun.dynamicPerLight} onChange={v => set("dynamicPerLight", v)}/>
+                    {
+                        (expert || tun.dynamicPerLight) &&
+                        <SwitchRow label={t("per_light_timing")} value={tun.dynamicPerLight} onChange={v => set("dynamicPerLight", v)}/>
+                    }
                     {
                         tun.dynamicPerLight ?
                             <>
@@ -359,6 +383,33 @@ export const Collapsible: React.FunctionComponent<{
                 <HaIcon icon={open ? "mdi:chevron-up" : "mdi:chevron-down"} size={20}/>
             </button>
             {open && children}
+        </div>
+    );
+};
+
+/** A section of the scene editor (4.0): closed it shows in one line what differs from the default. */
+export const Section: React.FunctionComponent<{
+    icon: string,
+    label: string,
+    summary: string,
+    /** the summary says "default": shown lighter */
+    plain?: boolean,
+    open: boolean,
+    onToggle: () => void,
+    children?: React.ReactNode,
+    className?: string
+}> = ({icon, label, summary, plain, open, onToggle, children, className}) => {
+    return (
+        <div className={"sp-section " + (open ? "open " : "") + (className ?? "")}>
+            <button type={"button"} className={"sp-section-head"} onClick={onToggle} aria-expanded={open}>
+                <span className={"sp-section-icon"}><HaIcon icon={icon} size={20}/></span>
+                <span className={"sp-section-text"}>
+                    <span className={"sp-section-label"}>{label}</span>
+                    <span className={"sp-section-sum" + (plain ? " plain" : "")}>{summary}</span>
+                </span>
+                <HaIcon icon={open ? "mdi:chevron-up" : "mdi:chevron-down"} size={20}/>
+            </button>
+            {open && <div className={"sp-section-body"}>{children}</div>}
         </div>
     );
 };

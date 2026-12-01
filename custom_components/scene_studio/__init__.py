@@ -22,6 +22,7 @@ from .const import *
 
 from .dynamic_scenes import DynamicScene, DynamicSceneManager
 from .presets import apply_preset, apply_light_effects
+from .wled import apply_light_presets
 from .view import async_setup_view, async_remove_view
 from .util import ensure_list, lights_of_targets, resolve_entity_ids, split_off, turn_off_lights
 from .websocket_api import async_setup_websocket_api
@@ -53,6 +54,8 @@ LIGHT_BRIGHTNESS = vol.Schema({cv.entity_id: vol.All(vol.Coerce(float), vol.Rang
 
 # Effect per light, e.g. a Nanoleaf or Govee effect from its effect_list; replaces color and brightness
 LIGHT_EFFECTS = vol.Schema({cv.entity_id: cv.string})
+# WLED preset per light (4.0), from the preset select of the WLED device
+LIGHT_PRESETS = vol.Schema({cv.entity_id: cv.string})
 # Room canvas (4.0): colors by the place of the lights on a room plan. "direction" is where a dynamic
 # scene moves the picture to (degrees, 0 = to the right, 90 = down on the plan)
 SPATIAL = vol.Any(None, vol.Schema({
@@ -70,6 +73,7 @@ APPLY_PRESET_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
@@ -93,6 +97,7 @@ START_DYNAMIC_SCENE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
     vol.Optional(ATTR_BRIGHTEN_DEEP): cv.boolean,
@@ -153,6 +158,7 @@ SAVE_SCENE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
@@ -291,6 +297,7 @@ async def async_setup(hass, config):
         await turn_off_lights(hass, off_ids + optional_off, transition)
 
         # Lights with an effect show it instead of the preset (optional lights get the preset as before)
+        light_entity_ids = await apply_light_presets(hass, call.data.get(ATTR_LIGHT_PRESETS), light_entity_ids)
         light_entity_ids = await apply_light_effects(
             hass, call.data.get(ATTR_LIGHT_EFFECTS), light_entity_ids, transition)
 
@@ -353,6 +360,7 @@ async def async_setup(hass, config):
         optional_on, optional_off = split_off(hass, optional_on, light_brightness)
         await turn_off_lights(hass, off_ids + optional_off, transition)
         # Lights with an effect show it once and leave the dynamic scene
+        light_entity_ids = await apply_light_presets(hass, call.data.get(ATTR_LIGHT_PRESETS), light_entity_ids)
         light_entity_ids = await apply_light_effects(
             hass, call.data.get(ATTR_LIGHT_EFFECTS), light_entity_ids, transition)
 
