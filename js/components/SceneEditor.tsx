@@ -12,6 +12,7 @@ import HaIcon from "./hass/building_blocks/HaIcon";
 import {HaTargetSelectorValue} from "./hass/selectors/HaTargetSelector";
 import {Translate} from "../i18n";
 import {Preset} from "../types";
+import {RoomCanvas, RoomPlanDialog} from "./RoomCanvas";
 import {BrightnessField, Collapsible, DeepColorsField, FocusField, MoreOptions, SaturationField, Segmented, SwitchRow, TargetField, previewBrightness} from "./Controls";
 import {PresetTile} from "./PresetTile";
 import {
@@ -33,7 +34,9 @@ export type SceneDraft = {
     lightEffects?: {[entityId: string]: string},
     music?: MusicSettings,
     gradient?: boolean,
-    skipCycle?: boolean
+    skipCycle?: boolean,
+    /** room canvas (4.0): colors by the place of the lights, direction a dynamic scene moves the picture in */
+    spatial?: {direction?: number} | null
 };
 
 type SceneLight = {entity_id: string, name: string, optional: boolean, gradient?: boolean, soft_fade?: string | null, effect_list?: Array<string>};
@@ -70,6 +73,10 @@ export const SceneEditor: React.FunctionComponent<{
     const [music, setMusic] = useState<MusicSettings>({media_player: "", auto_start: "never", when_on: false});
     const [gradient, setGradient] = useState(true);
     const [skipCycle, setSkipCycle] = useState(false);
+    const [spatial, setSpatial] = useState(false);
+    const [direction, setDirection] = useState(0);
+    const [planOpen, setPlanOpen] = useState(false);
+    const [planVersion, setPlanVersion] = useState(0);
     const [sceneLights, setSceneLights] = useState<Array<SceneLight>>([]);
     const [moreOpen, setMoreOpen] = useState(false);
     const [showLeftOut, setShowLeftOut] = useState(false);
@@ -101,6 +108,8 @@ export const SceneEditor: React.FunctionComponent<{
         setMusic({media_player: "", auto_start: "never", when_on: false, ...(draft.music ?? {})});
         setGradient(draft.gradient !== false);
         setSkipCycle(!!draft.skipCycle);
+        setSpatial(!!draft.spatial);
+        setDirection(draft.spatial?.direction ?? 0);
         setMoreOpen(false);
         setShowLeftOut(false);
         setPicker(!draft.presetId);
@@ -258,6 +267,9 @@ export const SceneEditor: React.FunctionComponent<{
         });
         if (Object.keys(effects).length > 0) {
             payload.light_effects = effects;
+        }
+        if (spatial) {
+            payload.spatial = {direction};
         }
         return {service, payload};
     };
@@ -569,6 +581,41 @@ export const SceneEditor: React.FunctionComponent<{
                                 onLighten={(v) => set("lightenDeep", v)}
                             />
 
+                            <SwitchRow label={t("spatial_switch")} value={spatial} onChange={setSpatial} className={"scene-spatial"}/>
+                            {
+                                spatial &&
+                                <>
+                                    <div className={"sp-secondary sp-small"}>{t("spatial_help")}</div>
+                                    <RoomCanvas
+                                        hass={hass}
+                                        t={t}
+                                        lights={sceneLights}
+                                        areaId={areaId}
+                                        image={preset && presetId !== MUSIC_PRESET_ID ? presetImage(preset) : undefined}
+                                        moving={tun.dynamic}
+                                        direction={direction}
+                                        onDirection={setDirection}
+                                        preview
+                                        onOpenPlan={() => setPlanOpen(true)}
+                                        version={planVersion}
+                                    />
+                                    {
+                                        planOpen &&
+                                        <RoomPlanDialog
+                                            hass={hass}
+                                            t={t}
+                                            areaId={areaId}
+                                            lights={sceneLights}
+                                            image={preset && presetId !== MUSIC_PRESET_ID ? presetImage(preset) : undefined}
+                                            onClose={() => {
+                                                setPlanOpen(false);
+                                                setPlanVersion(v => v + 1);
+                                            }}
+                                        />
+                                    }
+                                </>
+                            }
+
                             <Collapsible
                                 label={t("more_options")}
                                 hint={tun.dynamic ? t("more_dynamic_hint") : t("more_once_hint")}
@@ -832,6 +879,7 @@ export function draftFromScene(scene: SavedScene, tun: Tunables, areaId: string 
         lightEffects: scene.light_effects ?? {},
         music: scene.music,
         gradient: scene.gradient,
-        skipCycle: !!scene.skip_cycle
+        skipCycle: !!scene.skip_cycle,
+        spatial: scene.spatial
     };
 }

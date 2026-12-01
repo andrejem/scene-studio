@@ -34,6 +34,7 @@ Applies a preset once.
 | `saturation` | | Color intensity −100 … 100, default 0: more vivid (+) or paler (−) colors, the hue stays ([details](Saved%20scenes.md#color-intensity)) |
 | `brighten_deep` | | `true`: lights in deep colors (red, blue, violet) get more brightness, up to 100 % – see [Deep colors](Saved%20scenes.md#deep-colors) |
 | `lighten_deep` | | 0 … 100: white mixed into deep colors so the room stays bright; bright colors stay as they are |
+| `spatial` | | Colors by the place of the lights on their room plan instead of by chance: `{}` or `{direction: 0…359}` (where a dynamic scene moves the picture to; 0 = right, 90 = down) – see [Room canvas](Room%20canvas.md) |
 
 ### `start_dynamic_scene`
 
@@ -46,7 +47,7 @@ Starts a loop that applies the preset with smart shuffled colors again and again
 | `transition` | | Transition of a color change in seconds |
 | `interval_min`, `interval_max` | | Per-light timing: every light waits a random time in this range ([details](Per-light%20timing.md)) |
 | `transition_min`, `transition_max` | | Per-light timing: random transition in this range |
-| `exclude`, `keep_groups`, `optional`, `light_brightness`, `light_effects`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep` | | as for `apply_preset` (effects are set once at the start) |
+| `exclude`, `keep_groups`, `optional`, `light_brightness`, `light_effects`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep`, `spatial` | | as for `apply_preset` (effects are set once at the start) |
 
 ### `stop_dynamic_scene`, `stop_dynamic_scenes_for_targets`, `stop_all_dynamic_scenes`
 
@@ -170,6 +171,7 @@ data:
 | `scene_studio/get_soft_fade`, `set_soft_fade`, `set_soft_fade_smoothness` | Lights with [soft fade](Soft%20fade.md) and their steps per second (`rate` 1–20, `null` = off; the levels `coarse`, `normal`, `fine` of 3.8 still work as `level`) and the smoothness (`coarse`, `normal`, `fine`); setting needs an administrator |
 | `scene_studio/get_music_scenes` | Active music scenes with speaker, cover and current colors |
 | `scene_studio/get_daytime`, `preview_daytime`, `set_daytime` | Time of day: current phase, limits and next changes; what other limits would give; change the limits (admins) |
+| `scene_studio/get_room_plans`, `save_room_plan`, `delete_room_plan` | Room canvas: the plans of the rooms with the places of their lights; save and delete need an administrator |
 | `scene_studio/save_custom_preset`, `delete_custom_preset`, `set_preset_image`, `reset_preset` | Own presets from colors or photos, colors and default brightness of built-in presets (admins; the preset is passed as `preset_id`) – see [Own presets](Scene%20from%20photo.md) |
 | `scene_studio/set_preset_hidden` | Hide a built-in preset or show it again (admins) |
 | `scene_studio/set_scene_order` | Order of the saved scenes, `scene_ids` in the new order (admins) |

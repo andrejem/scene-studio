@@ -75,6 +75,10 @@
         "lighten_deep": {
           "name": "Lighten deep colors",
           "description": "Optional, 0 to 100, default 0. Mixes white into colors that give little light, so the room stays bright; bright colors are not changed. With brighten_deep only what the brightness could not make up."
+        },
+        "spatial": {
+          "name": "Colors by place in the room",
+          "description": "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
         }
       }
     },
@@ -157,6 +161,10 @@
         "lighten_deep": {
           "name": "Lighten deep colors",
           "description": "Optional, 0 to 100, default 0. Mixes white into colors that give little light, so the room stays bright; bright colors are not changed. With brighten_deep only what the brightness could not make up."
+        },
+        "spatial": {
+          "name": "Colors by place in the room",
+          "description": "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
         }
       }
     },
@@ -291,6 +299,10 @@
         "skip_cycle": {
           "name": "Skip when stepping through",
           "description": "Optional. Leave this scene out when step_room_scene steps through the scenes of its room (e.g. a scene only for motion light)."
+        },
+        "spatial": {
+          "name": "Colors by place in the room",
+          "description": "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
         }
       }
     },

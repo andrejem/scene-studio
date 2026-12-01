@@ -40,6 +40,7 @@ async def apply_preset(
     saturation=None,
     brighten_deep=None,
     lighten_deep=None,
+    spatial=None,
 ):
     preset_data = RUNTIME_PRESETS.get(preset_id)
     for preset in [] if preset_data else PRESET_DATA.get("presets", []):
@@ -73,6 +74,18 @@ async def apply_preset(
     } if roles else {}
     role_index = {}
 
+    # Room canvas (4.0): lights with a place on a room plan get the color the picture has there.
+    # Without "spatial" or without places nothing changes.
+    placed = {}
+    runtime = find_data(hass)
+    if spatial and len(preset_colors) > 1 and runtime is not None:
+        own = {}
+        for entity_id in light_entity_ids if pools else ():
+            pool = pools.get(_role_for(hass, entity_id, roles))
+            if pool:
+                own[entity_id] = pool
+        placed = await runtime.room_plans.async_assign(preset_data, light_entity_ids, preset_colors, spatial, own)
+
     tasks = []
 
     for index, entity_id in enumerate(light_entity_ids):
@@ -89,7 +102,9 @@ async def apply_preset(
 
         role = _role_for(hass, entity_id, roles) if pools else None
         pool = pools.get(role)
-        if pool:
+        if entity_id in placed:
+            next_color = placed[entity_id]["color"]
+        elif pool:
             current_color = hass_state.attributes.get("xy_color", None)
             if shuffle and smart_shuffle and current_color is not None:
                 next_color = get_next_smart_random_color(current_color, pool)
@@ -116,12 +131,13 @@ async def apply_preset(
         temp_support = "color_temp" in supported_color_modes
         brightness_support = "brightness" in supported_color_modes
 
-        runtime = find_data(hass) if gradient else None
-        gradients = runtime.gradient if runtime is not None else None
+        gradients = runtime.gradient if gradient and runtime is not None else None
         if color_support and gradients is not None and len(preset_colors) > 1 and gradients.is_gradient(entity_id):
             # A gradient lamp shows all colors of the preset, starting with the one it would get
             tasks.append(gradients.async_apply(
-                entity_id, gradient_colors(preset_colors, next_color), light_params["brightness"], transition,
+                entity_id,
+                placed.get(entity_id, {}).get("strip") or gradient_colors(preset_colors, next_color),
+                light_params["brightness"], transition,
             ))
             continue
 

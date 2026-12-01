@@ -89,6 +89,7 @@ class DynamicScene:
                 saturation=self.parameters.get(ATTR_SATURATION),
                 brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
                 lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
+                spatial=self.parameters.get(ATTR_SPATIAL),
             )
             run_count += 1
 
@@ -111,6 +112,7 @@ class DynamicScene:
                 saturation=self.parameters.get(ATTR_SATURATION),
                 brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
                 lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
+                spatial=self.parameters.get(ATTR_SPATIAL),
         )
 
         # Afterwards, every light runs on its own schedule
@@ -160,6 +162,7 @@ class DynamicScene:
                 saturation=self.parameters.get(ATTR_SATURATION),
                 brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
                 lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
+                spatial=self.parameters.get(ATTR_SPATIAL),
             )
 
     def _start_light_loop(self, entity_id):

@@ -67,3 +67,7 @@ ATTR_SATURATION = "saturation"
 # Added by andrejem (2026): deep colors (3.9) - more brightness / some white for colors that give little light
 ATTR_BRIGHTEN_DEEP = "brighten_deep"
 ATTR_LIGHTEN_DEEP = "lighten_deep"
+
+# Added by andrejem (2026): room canvas (4.0) - colors by the place of the lights on a room plan,
+# {"direction": 0-359} (direction a dynamic scene moves the picture in), see spatial.py
+ATTR_SPATIAL = "spatial"
