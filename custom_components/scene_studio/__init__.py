@@ -23,6 +23,7 @@ from .const import *
 from .dynamic_scenes import DynamicScene, DynamicSceneManager
 from .presets import apply_preset, apply_light_effects
 from .wled import apply_light_presets
+from .cover_rules import GROUPS as COLOR_GROUPS
 from .view import async_setup_view, async_remove_view
 from .util import ensure_list, lights_of_targets, resolve_entity_ids, split_off, turn_off_lights
 from .websocket_api import async_setup_websocket_api
@@ -117,6 +118,12 @@ STOP_DYNAMIC_SCENE_SCHEMA = vol.Schema({
     vol.Required(ATTR_DYNAMIC_SCENE_ID): cv.string,
 })
 
+COLOR_RULE = vol.Schema({
+    vol.Required("colors"): vol.All(cv.ensure_list, [vol.In(COLOR_GROUPS)]),
+    vol.Exclusive("effect", "show"): cv.string,
+    vol.Exclusive("preset", "show"): cv.string,
+})
+
 MUSIC_SCHEMA = vol.Schema({
     # default: speaker of the room; "any": whichever speaker is playing
     vol.Optional("media_player"): vol.Any(MEDIA_PLAYER_ANY, cv.entity_domain("media_player")),
@@ -128,6 +135,8 @@ MUSIC_SCHEMA = vol.Schema({
     vol.Optional("focus", default=100): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     # lights that show only the main color or only the accent colors of the cover; others get all colors
     vol.Optional("roles", default=dict): {cv.entity_id: vol.In(["main", "accent"])},
+    # effects / WLED presets by cover color (4.0): per light a list of rules, each color group in one rule
+    vol.Optional("color_rules"): {cv.entity_id: [COLOR_RULE]},
 })
 
 # Time of day scene (3.7): the id of another saved scene per phase; "follow" changes the scene by

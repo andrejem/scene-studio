@@ -189,6 +189,7 @@ button { font: inherit; color: inherit; }
     cursor: grab;
     touch-action: none;
 }
+.sp-room-light.colored { box-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .sp-room-light.end { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: #fff; }
 .sp-room-light.active { border-color: var(--sp-accent); box-shadow: 0 0 0 3px rgba(var(--rgb-primary-color, 3, 169, 244), 0.45); z-index: 2; }
 .sp-room-light:active { cursor: grabbing; }
@@ -702,6 +703,12 @@ button { font: inherit; color: inherit; }
 .sp-pick-row.active { color: var(--sp-accent); font-weight: 500; }
 .sp-lamp-detail .sp-options { border-radius: var(--sp-radius); background: var(--sp-card); border: 1px solid var(--sp-line); padding: 2px 12px; }
 .sp-lamp-detail .sp-option-row + .sp-option-row { border-top: 1px solid var(--sp-line); }
+.sp-rule { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--sp-radius); background: var(--sp-card); border: 1px solid var(--sp-line); }
+.sp-rule-head { display: flex; align-items: flex-end; gap: 6px; }
+.sp-color-chip { display: inline-flex; align-items: center; gap: 6px; }
+.sp-color-chip:disabled { opacity: 0.3; cursor: default; }
+.sp-color-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(128, 128, 128, 0.5); flex: none; }
+.scene-rule-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
 /* time of day (3.7) */
 .sp-daytime-phases { display: flex; flex-direction: column; gap: 8px; }
 .sp-daytime-phase {

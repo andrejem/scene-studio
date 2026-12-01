@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlsplit
 
+from homeassistant.components.light import EFFECT_OFF
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
@@ -44,6 +45,8 @@ from .const import (
 from .file_utils import PRESET_DATA, RUNTIME_PRESETS
 from .presets import apply_preset
 from .saved_scenes import build_service_call
+from .cover_rules import group_of, lamp_colors, match
+from .wled import apply_light_presets, is_wled
 from .util import ensure_list, lights_of_targets, resolve_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
@@ -219,6 +222,11 @@ class MusicSession:
     stop_timer: object | None = None
     change_timer: object | None = None
     unsub_lights: object | None = field(default=None, repr=False)
+    # effects by cover color (4.0): what each light with a matching rule shows right now, the color
+    # group it had with the last cover, and its effect from before the first rule
+    fx: dict = field(default_factory=dict)
+    groups: dict = field(default_factory=dict)
+    fx_before: dict = field(default_factory=dict)
 
 
 class MusicScenes:
@@ -399,6 +407,9 @@ class MusicScenes:
                 "album": s.album,
                 "colors": RUNTIME_PRESETS.get(runtime_preset_id(scene_id), {}).get("lights", []),
                 "stopping": s.stop_timer is not None,
+                # effects by cover color (4.0): the color group per light with rules, and what it shows
+                "groups": dict(s.groups),
+                "effects": {entity_id: action.get("preset") or action.get("effect") for entity_id, action in s.fx.items()},
             }
             for scene_id, s in self.sessions.items()
         }
@@ -591,6 +602,8 @@ class MusicScenes:
                 self._drop(other_id)
 
         session = MusicSession(scene_id, player, lights, snapshot)
+        if previous is not None:
+            session.fx, session.groups, session.fx_before = previous.fx, previous.groups, previous.fx_before
         cached_album, cached_colors = self._colors.get(scene_id, (None, None))
         state = self.hass.states.get(player) if player else None
         album = self._album_key(state) if self._playing(player) else cached_album
@@ -615,16 +628,86 @@ class MusicScenes:
         preset_id = self._set_runtime_preset(scene, colors)
         service, data = build_service_call(scene)
         data[ATTR_SCENE_PRESET_ID] = preset_id
+        # lights with a rule for this cover color show their effect and leave the scene meanwhile
+        actions = self._rule_actions(scene, session)
+        rest = [entity_id for entity_id in session.lights if entity_id not in actions]
+        if actions:
+            data[ATTR_EXCLUDE] = list(dict.fromkeys(ensure_list(data.get(ATTR_EXCLUDE)) + list(actions)))
         token = _INTERNAL.set(True)
         try:
-            if service == SERVICE_APPLY_PRESET:
+            await self._end_rule_effects(session, [entity_id for entity_id in session.fx if entity_id not in actions])
+            if service == SERVICE_APPLY_PRESET or not rest:
                 await self.hass.services.async_call(
                     DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS, {ATTR_TARGETS: data[ATTR_TARGETS]}, blocking=True
                 )
-            await self.hass.services.async_call(DOMAIN, service, data, blocking=True)
+            if rest:
+                await self.hass.services.async_call(DOMAIN, service, data, blocking=True)
+            await self._apply_rule_actions(session, actions)
         finally:
             _INTERNAL.reset(token)
         session.applied = True
+
+    # ------------------------------------------------------------------ effects by cover color (4.0)
+    def _rule_actions(self, scene: dict, session: MusicSession) -> dict:
+        """{light: {"effect" | "preset": name, "color": xy}} for the lights whose rule matches the cover."""
+        rules = (scene.get(ATTR_MUSIC) or {}).get("color_rules") or {}
+        pools = self._pools.get(scene["id"])
+        colors = self._colors.get(scene["id"], (None, None))[1]
+        if not rules or not pools or not colors:
+            return {}
+        off = {entity_id for entity_id, value in (scene.get("light_brightness") or {}).items() if value == 0}
+        optional = set(ensure_list(scene.get(ATTR_OPTIONAL)))
+        lamps = [
+            entity_id for entity_id in session.lights
+            if rules.get(entity_id) and entity_id not in off and (entity_id not in optional or self._is_on(entity_id))
+        ]
+        roles = (scene.get(ATTR_MUSIC) or {}).get("roles") or {}
+        neutral = "dark" if pools.get("dim") else None
+        actions, groups = {}, {}
+        for entity_id, color in lamp_colors(lamps, roles, pools.get("main") or [], pools.get("accent") or [], colors).items():
+            groups[entity_id] = group_of(color, neutral, session.groups.get(entity_id))
+            rule = match(rules[entity_id], groups[entity_id])
+            if rule is None:
+                continue
+            state = self.hass.states.get(entity_id)
+            if rule.get("preset"):
+                actions[entity_id] = {"preset": rule["preset"]}
+            elif state is not None and rule["effect"] in (state.attributes.get("effect_list") or []):
+                # WLED effects are drawn in the color of the light: they take the cover color
+                actions[entity_id] = {"effect": rule["effect"], **({"color": color} if is_wled(self.hass, entity_id) else {})}
+        session.groups = groups
+        return actions
+
+    async def _apply_rule_actions(self, session: MusicSession, actions: dict) -> None:
+        for entity_id, action in actions.items():
+            if session.fx.get(entity_id) == action:
+                continue
+            state = self.hass.states.get(entity_id)
+            if entity_id not in session.fx_before:
+                session.fx_before[entity_id] = state.attributes.get("effect") if state is not None else None
+            if action.get("preset"):
+                left = await apply_light_presets(self.hass, {entity_id: action["preset"]}, [entity_id])
+                if left:
+                    continue  # the device does not have this preset (any more)
+            else:
+                data = {"entity_id": entity_id, "effect": action["effect"]}
+                if action.get("color"):
+                    data["xy_color"] = list(action["color"])
+                await self.hass.services.async_call("light", "turn_on", data, blocking=False)
+            session.fx[entity_id] = action
+
+    async def _end_rule_effects(self, session: MusicSession, entity_ids: list) -> None:
+        """These lights go back to plain colors: the effect from before the first rule returns
+        (for WLED e.g. "Solid"), else the standard "off" where the light knows it."""
+        for entity_id in entity_ids:
+            session.fx.pop(entity_id, None)
+            before = session.fx_before.pop(entity_id, None)
+            state = self.hass.states.get(entity_id)
+            effects = (state.attributes.get("effect_list") or []) if state is not None else []
+            effect = before if before in effects else (EFFECT_OFF if EFFECT_OFF in effects else None)
+            if effect is not None and self._is_on(entity_id):
+                await self.hass.services.async_call(
+                    "light", "turn_on", {"entity_id": entity_id, "effect": effect}, blocking=False)
 
     async def async_adhoc_preset(self, targets: dict) -> str | None:
         """Preset "Music" applied directly (presets tab, automations): the current cover of the
@@ -731,7 +814,18 @@ class MusicScenes:
             # cover that cannot be read: keep the colors we have, but still move them on
         if not session.applied:
             return
-        on = [entity_id for entity_id in session.lights if self._is_on(entity_id)]
+        if new_cover and colors and (session.fx or (scene.get(ATTR_MUSIC) or {}).get("color_rules")):
+            # effects by cover color: lights join or leave the scene with the new cover
+            actions = self._rule_actions(scene, session)
+            if set(actions) != set(session.fx):
+                await self._start_lights(scene, session, colors)
+                return
+            token = _INTERNAL.set(True)
+            try:
+                await self._apply_rule_actions(session, actions)
+            finally:
+                _INTERNAL.reset(token)
+        on = [entity_id for entity_id in session.lights if self._is_on(entity_id) and entity_id not in session.fx]
         if not on or preset_id not in RUNTIME_PRESETS:
             return
         settings = scene.get("light_brightness")
@@ -782,6 +876,7 @@ class MusicScenes:
                 DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS, {ATTR_TARGETS: {"entity_id": session.lights}},
                 blocking=True,
             )
+            await self._end_rule_effects(session, list(session.fx))
             await self._restore(session.snapshot)
         finally:
             _INTERNAL.reset(token)

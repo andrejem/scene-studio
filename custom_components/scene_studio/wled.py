@@ -13,6 +13,11 @@ PRESET_KEY = "preset"
 UNUSABLE = ("unavailable", "unknown")
 
 
+def is_wled(hass: HomeAssistant, light_entity_id: str) -> bool:
+    entry = er.async_get(hass).async_get(light_entity_id)
+    return entry is not None and entry.platform == WLED_PLATFORM
+
+
 def preset_select(hass: HomeAssistant, light_entity_id: str) -> str | None:
     """The preset select of the WLED device this light belongs to."""
     registry = er.async_get(hass)

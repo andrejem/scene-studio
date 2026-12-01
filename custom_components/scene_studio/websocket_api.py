@@ -13,7 +13,9 @@ from .optional_lights import split_optional
 from .util import lights_of_targets
 from .migrate import async_import_status, async_import_scene_presets
 from .custom_presets import CustomPresetError, save_preset, delete_preset, set_hidden, set_override, reset_override
-from .file_utils import async_reload_preset_data
+from .file_utils import PRESET_DATA, RUNTIME_PRESETS, async_reload_preset_data
+from .color_management import adjust_saturation
+from homeassistant.util import color as color_util
 from .data import find_data
 from .soft_fade import LEVELS as SOFT_FADE_LEVELS, MAX_RATE as SOFT_FADE_MAX, MIN_RATE as SOFT_FADE_MIN
 from .soft_fade import SMOOTHNESS as SOFT_FADE_SMOOTHNESS
@@ -124,6 +126,36 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
         connection.send_result(msg["id"], {"plans": data.room_plans.get_all() if data else []})
 
     websocket_api.async_register_command(_hass, ws_get_room_plans)
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "scene_studio/preview_room_colors",
+        vol.Required("preset_id"): cv.string,
+        vol.Required("lights"): cv.entity_ids,
+        vol.Optional("direction"): vol.Coerce(int),
+        vol.Optional("saturation"): vol.Coerce(float),
+    })
+    @websocket_api.async_response
+    async def ws_preview_room_colors(hass, connection, msg) -> None:
+        """Preview for the scene editor: the color each placed light gets from the picture (as RGB)."""
+        data = find_data(hass)
+        preset = RUNTIME_PRESETS.get(msg["preset_id"]) or next(
+            (p for p in PRESET_DATA.get("presets", []) if p.get("id") == msg["preset_id"]), None)
+        colors = [(light["x"], light["y"]) for light in (preset or {}).get("lights", [])]
+        colors = adjust_saturation(colors, msg.get("saturation"))
+        if data is None or len(colors) < 2:
+            connection.send_result(msg["id"], {"colors": {}})
+            return
+        placed = await data.room_plans.async_assign(preset, msg["lights"], colors, {"direction": msg.get("direction", 0)})
+
+        def rgb(xy):
+            return list(color_util.color_xy_to_RGB(xy[0], xy[1]))
+
+        connection.send_result(msg["id"], {"colors": {
+            entity_id: {"rgb": rgb(item["color"]), "strip": [rgb(c) for c in item.get("strip") or []]}
+            for entity_id, item in placed.items()
+        }})
+
+    websocket_api.async_register_command(_hass, ws_preview_room_colors)
 
     @websocket_api.websocket_command({
         vol.Required("type"): "scene_studio/save_room_plan",

@@ -76,7 +76,9 @@ export type MusicSettings = {
     /** which colors of the cover count (3.6): 100 = the most vivid ones (default), 0 = the largest areas */
     focus?: number,
     /** lights that show only the main color or only the accent colors of the cover (3.6) */
-    roles?: {[entityId: string]: "main" | "accent"}
+    roles?: {[entityId: string]: "main" | "accent"},
+    /** effects / WLED presets by cover color (4.0): rules per light */
+    color_rules?: {[entityId: string]: Array<{colors: Array<string>, effect?: string, preset?: string}>}
 };
 
 export const toList = (value: any): Array<string> => {

@@ -54,8 +54,11 @@ export const RoomCanvas: React.FunctionComponent<{
     preview?: boolean,
     onOpenPlan?: () => void,
     /** changes when the plans were edited elsewhere: load them again */
-    version?: number
-}> = ({hass, t, lights, areaId, image, moving, direction, onDirection, preview, onOpenPlan, version}) => {
+    version?: number,
+    /** preset of the scene: the placed lights show the color they get from it (4.0) */
+    presetId?: string,
+    saturation?: number
+}> = ({hass, t, lights, areaId, image, moving, direction, onDirection, preview, onOpenPlan, version, presetId, saturation}) => {
     const canEdit = !!hass?.user?.is_admin && !preview;
     const [plans, setPlansState] = useState<Array<Plan>>([]);
     const plansRef = useRef<Array<Plan>>([]);
@@ -77,6 +80,36 @@ export const RoomCanvas: React.FunctionComponent<{
             /* intentional: without plans every light is unplaced */
         });
     }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // the colors the lights get from the picture, worked out by the backend like for the scene itself
+    const [colors, setColors] = useState<{[entityId: string]: {rgb: Array<number>}}>({});
+    const lightKey = lights.map(l => l.entity_id).join(",");
+    useEffect(() => {
+        if (!presetId || lights.length === 0) {
+            setColors({});
+            return;
+        }
+        let current = true;
+        hass.callWS({
+            type: "scene_studio/preview_room_colors",
+            preset_id: presetId,
+            lights: lights.map(l => l.entity_id),
+            saturation: saturation ?? 0
+        }).then(result => {
+            if (current) {
+                setColors(result?.colors ?? {});
+            }
+        }).catch(() => {
+            /* intentional: an older backend has no preview, the lights stay neutral */
+        });
+        return () => {
+            current = false;
+        };
+    }, [presetId, saturation, lightKey, plans]); // eslint-disable-line react-hooks/exhaustive-deps
+    const colorOf = (entity: string): string | undefined => {
+        const rgb = colors[entity]?.rgb;
+        return rgb ? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})` : undefined;
+    };
 
     const placeOf = (entity: string): Place | undefined => {
         for (const plan of plans) {
@@ -292,7 +325,7 @@ export const RoomCanvas: React.FunctionComponent<{
                     {placed.map(l => {
                         const p = placeOf(l.entity_id)!;
                         return p.x2 === undefined || p.y2 === undefined ? null :
-                            <line key={l.entity_id} x1={p.x * 100} y1={p.y * 100} x2={p.x2 * 100} y2={p.y2 * 100} vectorEffect={"non-scaling-stroke"}/>;
+                            <line key={l.entity_id} x1={p.x * 100} y1={p.y * 100} x2={p.x2 * 100} y2={p.y2 * 100} vectorEffect={"non-scaling-stroke"} style={colorOf(l.entity_id) ? {stroke: colorOf(l.entity_id)} : undefined}/>;
                     })}
                 </svg>
                 {
@@ -306,8 +339,8 @@ export const RoomCanvas: React.FunctionComponent<{
                         <React.Fragment key={l.entity_id}>
                             <button
                                 type={"button"}
-                                className={"sp-room-light" + (active ? " active" : "")}
-                                style={{left: pct(p.x), top: pct(p.y)}}
+                                className={"sp-room-light" + (active ? " active" : "") + (colorOf(l.entity_id) ? " colored" : "")}
+                                style={{left: pct(p.x), top: pct(p.y), background: colorOf(l.entity_id)}}
                                 title={l.name}
                                 onPointerDown={(e) => startDrag(e, l.entity_id, false)}
                                 onPointerMove={moveDrag}

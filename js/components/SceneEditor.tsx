@@ -15,6 +15,7 @@ import {Preset} from "../types";
 import {RoomCanvas, RoomPlanDialog} from "./RoomCanvas";
 import {BrightnessField, DeepColorsField, FocusField, MoreOptions, SaturationField, Section, Segmented, SwitchRow, TargetField, previewBrightness} from "./Controls";
 import {LampDetail, LampList, LampSettings, SceneLight, lampsSummary} from "./LampDetails";
+import {ColorRule, ColorRules, CoverRuleDetail, CoverRuleList, canHaveRules, cleanRules} from "./CoverRules";
 import {PresetTile} from "./PresetTile";
 import {
     DAYTIME_PRESET_ID, DEFAULT_TUNABLES, MEDIA_PLAYER_ANY, MUSIC_PRESET_ID, MusicSettings, SavedScene, SetTunable, Tunables, areaName, hasTargets, newId, presetImage,
@@ -83,6 +84,8 @@ export const SceneEditor: React.FunctionComponent<{
     // sections of the editor that are open, and the light whose own mask is shown
     const [sections, setSections] = useState<{[key: string]: boolean}>({});
     const [lamp, setLamp] = useState<string | null>(null);
+    // the mask of the light shows its rules by cover color instead of its details (music scenes)
+    const [lampRules, setLampRules] = useState(false);
     const [picker, setPicker] = useState(false);
     const [search, setSearch] = useState("");
     const [error, setError] = useState("");
@@ -355,6 +358,10 @@ export const SceneEditor: React.FunctionComponent<{
             if (Object.keys(roles).length > 0) {
                 payload.music.roles = roles;
             }
+            const colorRules = cleanRules((music.color_rules ?? {}) as ColorRules, sceneLights.filter(l => !exclude.includes(l.entity_id)));
+            if (Object.keys(colorRules).length > 0) {
+                payload.music.color_rules = colorRules;
+            }
             if (music.media_player) {
                 payload.music.media_player = music.media_player;
             }
@@ -424,6 +431,8 @@ export const SceneEditor: React.FunctionComponent<{
         if (next.presets) setLightPresets(next.presets);
         if (next.roles) setMusic({...music, roles: next.roles});
     };
+    const ruleLights = sceneLights.filter(canHaveRules);
+    const ruleLampCount = Object.keys(cleanRules((music.color_rules ?? {}) as ColorRules, sceneLights)).length;
     const toggleSection = (key: string) => setSections(prev => ({...prev, [key]: !prev[key]}));
 
     // closed sections say in one line what differs from the default
@@ -506,6 +515,13 @@ export const SceneEditor: React.FunctionComponent<{
                             </div>
                             {pickerPresets.length === 0 && <div className={"sp-secondary"}>{t("no_results")}</div>}
                         </div> :
+                        lamp && lampRules && sceneLights.some(l => l.entity_id === lamp) ?
+                        <CoverRuleDetail
+                            t={t}
+                            light={sceneLights.find(l => l.entity_id === lamp)!}
+                            rules={((music.color_rules ?? {})[lamp] ?? []) as Array<ColorRule>}
+                            onChange={(rules) => setMusic({...music, color_rules: {...(music.color_rules ?? {}), [lamp]: rules}})}
+                        /> :
                         lamp ?
                         <LampDetail
                             t={t}
@@ -647,6 +663,29 @@ export const SceneEditor: React.FunctionComponent<{
                                     </Section>
                                 }
 
+                                {
+                                    musicOn && ruleLights.length > 0 &&
+                                    <Section
+                                        icon={"mdi:auto-fix"}
+                                        label={t("sec_cover_rules")}
+                                        summary={ruleLampCount > 0 ? t("sum_n_rule_lamps", {n: ruleLampCount}) : t("sum_none")}
+                                        plain={ruleLampCount === 0}
+                                        open={!!sections.rules}
+                                        onToggle={() => toggleSection("rules")}
+                                        className={"scene-cover-rules-section"}
+                                    >
+                                        <CoverRuleList
+                                            t={t}
+                                            lights={ruleLights}
+                                            rules={(music.color_rules ?? {}) as ColorRules}
+                                            onOpen={(id) => {
+                                                setLampRules(true);
+                                                setLamp(id);
+                                            }}
+                                        />
+                                    </Section>
+                                }
+
                                 <Section
                                     icon={"mdi:palette-outline"}
                                     label={t("sec_colors")}
@@ -695,7 +734,10 @@ export const SceneEditor: React.FunctionComponent<{
                                             gradientOn={gradient}
                                             music={musicOn}
                                             nameOf={stateName}
-                                            onOpen={setLamp}
+                                            onOpen={(id) => {
+                                                setLampRules(false);
+                                                setLamp(id);
+                                            }}
                                         />
                                         {
                                             groupCandidates.length > 0 &&
@@ -742,6 +784,8 @@ export const SceneEditor: React.FunctionComponent<{
                                             preview
                                             onOpenPlan={() => setPlanOpen(true)}
                                             version={planVersion}
+                                            presetId={presetId !== MUSIC_PRESET_ID ? presetId : undefined}
+                                            saturation={tun.saturation}
                                         />
                                     }
                                     {

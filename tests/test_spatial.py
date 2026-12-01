@@ -221,3 +221,21 @@ async def test_a_music_scene_brings_the_cover_as_its_picture(hass: HomeAssistant
     field = _field((250, 10, 10), (10, 10, 250))
     assert await async_field_for(hass, {"id": "music_x", "field": field}) is field
     assert await async_field_for(hass, {"id": "no picture"}) is None
+
+
+async def test_the_editor_can_preview_the_colors_of_the_placed_lights(hass: HomeAssistant, monkeypatch, userdata, hass_ws_client):
+    from .test_target_exclude import PRESET, _home
+
+    await _home(hass, monkeypatch)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "scene_studio/save_room_plan", "name": "Office", "lights": {
+        "light.office_ceiling": {"x": 0.1, "y": 0.5}, "light.office_lamp": {"x": 0.9, "y": 0.5}}})
+    assert (await client.receive_json())["success"]
+
+    await client.send_json({"id": 2, "type": "scene_studio/preview_room_colors", "preset_id": PRESET,
+                            "lights": ["light.office_ceiling", "light.office_lamp", "light.hallway_lamp"]})
+    colors = (await client.receive_json())["result"]["colors"]
+
+    # only lights with a place get a color by place; each one an RGB triple
+    assert sorted(colors) == ["light.office_ceiling", "light.office_lamp"]
+    assert all(len(c["rgb"]) == 3 and all(0 <= v <= 255 for v in c["rgb"]) for c in colors.values())
