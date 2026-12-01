@@ -400,16 +400,16 @@ export const Section: React.FunctionComponent<{
     className?: string
 }> = ({icon, label, summary, plain, open, onToggle, children, className}) => {
     return (
-        <div className={"sp-section " + (open ? "open " : "") + (className ?? "")}>
-            <button type={"button"} className={"sp-section-head"} onClick={onToggle} aria-expanded={open}>
-                <span className={"sp-section-icon"}><HaIcon icon={icon} size={20}/></span>
-                <span className={"sp-section-text"}>
-                    <span className={"sp-section-label"}>{label}</span>
-                    <span className={"sp-section-sum" + (plain ? " plain" : "")}>{summary}</span>
+        <div className={"sp-sec " + (open ? "open " : "") + (className ?? "")}>
+            <button type={"button"} className={"sp-sec-head"} onClick={onToggle} aria-expanded={open}>
+                <span className={"sp-sec-icon"}><HaIcon icon={icon} size={20}/></span>
+                <span className={"sp-sec-text"}>
+                    <span className={"sp-sec-label"}>{label}</span>
+                    <span className={"sp-sec-sum" + (plain ? " plain" : "")}>{summary}</span>
                 </span>
                 <HaIcon icon={open ? "mdi:chevron-up" : "mdi:chevron-down"} size={20}/>
             </button>
-            {open && <div className={"sp-section-body"}>{children}</div>}
+            {open && <div className={"sp-sec-body"}>{children}</div>}
         </div>
     );
 };

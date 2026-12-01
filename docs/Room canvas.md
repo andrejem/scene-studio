@@ -5,6 +5,8 @@ knows **where the lights are**. The picture of the preset is laid over the room,
 takes the color the picture has at its place: the warm side of a sunset is on one side of the room,
 the dark blue on the other – every time the scene starts.
 
+<img src="../img/room-canvas.png" width="320" alt="A scene with the plan of its room: every light in the color it gets">
+
 ## In short
 
 - You place the lights of a room **once** on its room plan, with the mouse or the finger. Every
