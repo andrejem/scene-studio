@@ -82,11 +82,22 @@ apply_preset:
       example: '{"light.nanoleaf_shapes": "Northern Lights"}'
       selector:
         object:
+    light_presets:
+      name: "WLED preset per light"
+      description: "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+      example: '{"light.wled_strip": "Fireplace"}'
+      selector:
+        object:
     gradient:
       name: "Gradient lamps"
       description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
       selector:
         boolean:
+    spatial:
+      name: "Colors by place in the room"
+      description: "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
+      selector:
+        object:
     saturation:
       name: "Color intensity"
       description: "Optional, -100 to 100, default 0. Positive values make the colors of the preset more vivid, negative values paler (towards white). The hue stays."
@@ -233,11 +244,22 @@ start_dynamic_scene:
       example: '{"light.nanoleaf_shapes": "Northern Lights"}'
       selector:
         object:
+    light_presets:
+      name: "WLED preset per light"
+      description: "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+      example: '{"light.wled_strip": "Fireplace"}'
+      selector:
+        object:
     gradient:
       name: "Gradient lamps"
       description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
       selector:
         boolean:
+    spatial:
+      name: "Colors by place in the room"
+      description: "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
+      selector:
+        object:
     saturation:
       name: "Color intensity"
       description: "Optional, -100 to 100, default 0. Positive values make the colors of the preset more vivid, negative values paler (towards white). The hue stays."
@@ -426,11 +448,22 @@ save_scene:
       example: '{"light.nanoleaf_shapes": "Northern Lights"}'
       selector:
         object:
+    light_presets:
+      name: "WLED preset per light"
+      description: "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+      example: '{"light.wled_strip": "Fireplace"}'
+      selector:
+        object:
     gradient:
       name: "Gradient lamps"
       description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
       selector:
         boolean:
+    spatial:
+      name: "Colors by place in the room"
+      description: "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
+      selector:
+        object:
     saturation:
       name: "Color intensity"
       description: "Optional, -100 to 100, default 0. Positive values make the colors of the preset more vivid, negative values paler (towards white). The hue stays."
@@ -458,7 +491,7 @@ save_scene:
           mode: slider
     music:
       name: "Music scene"
-      description: "Optional. Makes this a music scene: the colors come from the album cover of the media player (media_player: an entity, or \"any\" for whichever speaker is playing), the preset is used until a cover is known. auto_start: never (only when selected), follow (when music starts while a music scene is active in another room) or always. By default it starts by itself only if no light of the scene is on; when_on: true starts it anyway. resume: true continues the scene when its lights were turned off and come back on within 30 minutes while the music plays (default false: lights off ends it). focus: which colors of the cover count, 100 the most vivid ones (default), 0 the largest areas. roles: lights that show only the main color (main) or only the accent colors (accent) of the cover, by entity ID; lights without a role get all colors."
+      description: "Optional. Makes this a music scene: the colors come from the album cover of the media player (media_player: an entity, or \"any\" for whichever speaker is playing), the preset is used until a cover is known. auto_start: never (only when selected), follow (when music starts while a music scene is active in another room) or always. By default it starts by itself only if no light of the scene is on; when_on: true starts it anyway. resume: true continues the scene when its lights were turned off and come back on within 30 minutes while the music plays (default false: lights off ends it). focus: which colors of the cover count, 100 the most vivid ones (default), 0 the largest areas. roles: lights that show only the main color (main) or only the accent colors (accent) of the cover, by entity ID; lights without a role get all colors. color_rules: effects or WLED presets by cover color, per light a list of rules, each with colors (of red, orange, yellow, green, turquoise, blue, purple, pink, white, dark) and either effect or preset; a light whose cover color has a rule shows that instead of the cover colors."
       example: '{"media_player": "media_player.living_room", "auto_start": "follow", "when_on": false, "resume": false}'
       selector:
         object:

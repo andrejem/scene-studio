@@ -36,7 +36,9 @@ SCENE_SETTING_KEYS = (
     "optional",
     "light_brightness",
     "light_effects",
+    "light_presets",
     "gradient",
+    "spatial",
 )
 
 

@@ -13,10 +13,14 @@ from .optional_lights import split_optional
 from .util import lights_of_targets
 from .migrate import async_import_status, async_import_scene_presets
 from .custom_presets import CustomPresetError, save_preset, delete_preset, set_hidden, set_override, reset_override
-from .file_utils import async_reload_preset_data
+from .file_utils import PRESET_DATA, RUNTIME_PRESETS, async_reload_preset_data
+from .color_management import adjust_saturation
+from homeassistant.util import color as color_util
 from .data import find_data
 from .soft_fade import LEVELS as SOFT_FADE_LEVELS, MAX_RATE as SOFT_FADE_MAX, MIN_RATE as SOFT_FADE_MIN
 from .soft_fade import SMOOTHNESS as SOFT_FADE_SMOOTHNESS
+from .spatial import PlanError
+from .wled import preset_list
 
 from homeassistant.util import dt as dt_util
 from .daytime import day_order, next_changes, normalize, phase_at
@@ -114,6 +118,82 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
 
     websocket_api.async_register_command(_hass, ws_set_soft_fade_smoothness)
 
+    # Room canvas (4.0): plans of the rooms with the places of their lights
+    @websocket_api.websocket_command({vol.Required("type"): "scene_studio/get_room_plans"})
+    @websocket_api.callback
+    def ws_get_room_plans(hass, connection, msg) -> None:
+        data = find_data(hass)
+        connection.send_result(msg["id"], {"plans": data.room_plans.get_all() if data else []})
+
+    websocket_api.async_register_command(_hass, ws_get_room_plans)
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "scene_studio/preview_room_colors",
+        vol.Required("preset_id"): cv.string,
+        vol.Required("lights"): cv.entity_ids,
+        vol.Optional("direction"): vol.Coerce(int),
+        vol.Optional("saturation"): vol.Coerce(float),
+    })
+    @websocket_api.async_response
+    async def ws_preview_room_colors(hass, connection, msg) -> None:
+        """Preview for the scene editor: the color each placed light gets from the picture (as RGB)."""
+        data = find_data(hass)
+        preset = RUNTIME_PRESETS.get(msg["preset_id"]) or next(
+            (p for p in PRESET_DATA.get("presets", []) if p.get("id") == msg["preset_id"]), None)
+        colors = [(light["x"], light["y"]) for light in (preset or {}).get("lights", [])]
+        colors = adjust_saturation(colors, msg.get("saturation"))
+        if data is None or len(colors) < 2:
+            connection.send_result(msg["id"], {"colors": {}})
+            return
+        placed = await data.room_plans.async_assign(preset, msg["lights"], colors, {"direction": msg.get("direction", 0)})
+
+        def rgb(xy):
+            return list(color_util.color_xy_to_RGB(xy[0], xy[1]))
+
+        connection.send_result(msg["id"], {"colors": {
+            entity_id: {"rgb": rgb(item["color"]), "strip": [rgb(c) for c in item.get("strip") or []]}
+            for entity_id, item in placed.items()
+        }})
+
+    websocket_api.async_register_command(_hass, ws_preview_room_colors)
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "scene_studio/save_room_plan",
+        vol.Optional("plan_id"): cv.string,
+        vol.Required("name"): cv.string,
+        vol.Optional("area_id"): vol.Any(None, cv.string),
+        vol.Required("lights"): {cv.entity_id: dict},
+        vol.Optional("aspect"): vol.Any(None, vol.Coerce(float)),
+        vol.Optional("image"): vol.Any(None, cv.string),
+    })
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_save_room_plan(hass, connection, msg) -> None:
+        data = find_data(hass)
+        try:
+            plan = await data.room_plans.async_save_plan({
+                "id": msg.get("plan_id"), "name": msg["name"], "area_id": msg.get("area_id"), "lights": msg["lights"],
+                "aspect": msg.get("aspect"), "image": msg.get("image"),
+            })
+        except (PlanError, KeyError, TypeError, ValueError) as err:
+            connection.send_error(msg["id"], "invalid_plan", str(err) if isinstance(err, PlanError) else "Invalid plan")
+            return
+        connection.send_result(msg["id"], {"plan": plan})
+
+    websocket_api.async_register_command(_hass, ws_save_room_plan)
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "scene_studio/delete_room_plan",
+        vol.Required("plan_id"): cv.string,
+    })
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_delete_room_plan(hass, connection, msg) -> None:
+        data = find_data(hass)
+        connection.send_result(msg["id"], {"deleted": await data.room_plans.async_delete_plan(msg["plan_id"])})
+
+    websocket_api.async_register_command(_hass, ws_delete_room_plan)
+
     @websocket_api.websocket_command({vol.Required("type"): "scene_studio/get_daytime"})
     @websocket_api.callback
     def ws_get_daytime(hass, connection, msg) -> None:
@@ -210,6 +290,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
                 "gradient": bool(gradients and gradients.is_gradient(entity_id)),
                 "soft_fade": data.soft_fade.level_of(entity_id) if data is not None else None,
                 "effect_list": [effect for effect in (state.attributes.get("effect_list") or []) if effect] if state else [],
+                "preset_list": preset_list(hass, entity_id),
             })
         result.sort(key=lambda light: light["name"].lower())
         connection.send_result(msg["id"], {"lights": result})

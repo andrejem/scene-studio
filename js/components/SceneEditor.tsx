@@ -12,7 +12,10 @@ import HaIcon from "./hass/building_blocks/HaIcon";
 import {HaTargetSelectorValue} from "./hass/selectors/HaTargetSelector";
 import {Translate} from "../i18n";
 import {Preset} from "../types";
-import {BrightnessField, Collapsible, DeepColorsField, FocusField, MoreOptions, SaturationField, Segmented, SwitchRow, TargetField, previewBrightness} from "./Controls";
+import {RoomCanvas, RoomPlanDialog} from "./RoomCanvas";
+import {BrightnessField, DeepColorsField, FocusField, MoreOptions, SaturationField, Section, Segmented, SwitchRow, TargetField, previewBrightness} from "./Controls";
+import {LampDetail, LampList, LampSettings, SceneLight, lampsSummary} from "./LampDetails";
+import {ColorRule, ColorRules, CoverRuleDetail, CoverRuleList, canHaveRules, cleanRules} from "./CoverRules";
 import {PresetTile} from "./PresetTile";
 import {
     DAYTIME_PRESET_ID, DEFAULT_TUNABLES, MEDIA_PLAYER_ANY, MUSIC_PRESET_ID, MusicSettings, SavedScene, SetTunable, Tunables, areaName, hasTargets, newId, presetImage,
@@ -31,12 +34,14 @@ export type SceneDraft = {
     optional: Array<string>,
     lightBrightness: {[entityId: string]: number},
     lightEffects?: {[entityId: string]: string},
+    /** WLED preset per light (4.0) */
+    lightPresets?: {[entityId: string]: string},
     music?: MusicSettings,
     gradient?: boolean,
-    skipCycle?: boolean
+    skipCycle?: boolean,
+    /** room canvas (4.0): colors by the place of the lights, direction a dynamic scene moves the picture in */
+    spatial?: {direction?: number} | null
 };
-
-type SceneLight = {entity_id: string, name: string, optional: boolean, gradient?: boolean, soft_fade?: string | null, effect_list?: Array<string>};
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -70,9 +75,17 @@ export const SceneEditor: React.FunctionComponent<{
     const [music, setMusic] = useState<MusicSettings>({media_player: "", auto_start: "never", when_on: false});
     const [gradient, setGradient] = useState(true);
     const [skipCycle, setSkipCycle] = useState(false);
+    const [spatial, setSpatial] = useState(false);
+    const [direction, setDirection] = useState(0);
+    const [planOpen, setPlanOpen] = useState(false);
+    const [planVersion, setPlanVersion] = useState(0);
     const [sceneLights, setSceneLights] = useState<Array<SceneLight>>([]);
-    const [moreOpen, setMoreOpen] = useState(false);
-    const [showLeftOut, setShowLeftOut] = useState(false);
+    const [lightPresets, setLightPresets] = useState<{[entityId: string]: string}>({});
+    // sections of the editor that are open, and the light whose own mask is shown
+    const [sections, setSections] = useState<{[key: string]: boolean}>({});
+    const [lamp, setLamp] = useState<string | null>(null);
+    // the mask of the light shows its rules by cover color instead of its details (music scenes)
+    const [lampRules, setLampRules] = useState(false);
     const [picker, setPicker] = useState(false);
     const [search, setSearch] = useState("");
     const [error, setError] = useState("");
@@ -101,8 +114,12 @@ export const SceneEditor: React.FunctionComponent<{
         setMusic({media_player: "", auto_start: "never", when_on: false, ...(draft.music ?? {})});
         setGradient(draft.gradient !== false);
         setSkipCycle(!!draft.skipCycle);
-        setMoreOpen(false);
-        setShowLeftOut(false);
+        setSpatial(!!draft.spatial);
+        setDirection(draft.spatial?.direction ?? 0);
+        setLightPresets({...(draft.lightPresets ?? {})});
+        // a new music scene starts with its music settings open
+        setSections({music: !draft.scene && draft.presetId === MUSIC_PRESET_ID});
+        setLamp(null);
         setPicker(!draft.presetId);
         setSearch("");
         setError("");
@@ -138,6 +155,8 @@ export const SceneEditor: React.FunctionComponent<{
             if (e.key === "Escape") {
                 if (picker && presetId) {
                     setPicker(false);
+                } else if (lamp) {
+                    setLamp(null);
                 } else {
                     onClose();
                 }
@@ -145,7 +164,7 @@ export const SceneEditor: React.FunctionComponent<{
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [open, picker, presetId, onClose]);
+    }, [open, picker, presetId, lamp, onClose]);
 
     const groupCandidates = useMemo(() => {
         const inScene = new Set(sceneLights.map(l => l.entity_id));
@@ -249,15 +268,27 @@ export const SceneEditor: React.FunctionComponent<{
             payload.gradient = false;
         }
         const effects: {[entityId: string]: string} = {};
+        const wled: {[entityId: string]: string} = {};
         sceneLights.forEach(light => {
+            if (exclude.includes(light.entity_id) || optional.includes(light.entity_id) || lightBrightness[light.entity_id] === 0) {
+                return;
+            }
+            const wledPreset = lightPresets[light.entity_id] ?? "";
             const effect = (lightEffects[light.entity_id] ?? "").trim();
-            if (effect && !exclude.includes(light.entity_id) && !optional.includes(light.entity_id)
-                && (light.effect_list ?? []).includes(effect)) {
+            if (wledPreset && (light.preset_list ?? []).includes(wledPreset)) {
+                wled[light.entity_id] = wledPreset;
+            } else if (effect && (light.effect_list ?? []).includes(effect)) {
                 effects[light.entity_id] = effect;
             }
         });
+        if (Object.keys(wled).length > 0) {
+            payload.light_presets = wled;
+        }
         if (Object.keys(effects).length > 0) {
             payload.light_effects = effects;
+        }
+        if (spatial) {
+            payload.spatial = {direction};
         }
         return {service, payload};
     };
@@ -327,6 +358,10 @@ export const SceneEditor: React.FunctionComponent<{
             if (Object.keys(roles).length > 0) {
                 payload.music.roles = roles;
             }
+            const colorRules = cleanRules((music.color_rules ?? {}) as ColorRules, sceneLights.filter(l => !exclude.includes(l.entity_id)));
+            if (Object.keys(colorRules).length > 0) {
+                payload.music.color_rules = colorRules;
+            }
             if (music.media_player) {
                 payload.music.media_player = music.media_player;
             }
@@ -382,7 +417,53 @@ export const SceneEditor: React.FunctionComponent<{
         }
     };
 
-    const leftOut = exclude;
+    const advanced = !!hass?.userData?.showAdvanced;
+    const hasGradient = sceneLights.some(l => l.gradient);
+    const lamps: LampSettings = {
+        exclude, optional, keepGroups, brightness: lightBrightness, effects: lightEffects, presets: lightPresets, roles: music.roles ?? {}
+    };
+    const changeLamps = (next: Partial<LampSettings>) => {
+        if (next.exclude) setExclude(next.exclude);
+        if (next.optional) setOptional(next.optional);
+        if (next.keepGroups) setKeepGroups(next.keepGroups);
+        if (next.brightness) setLightBrightness(next.brightness);
+        if (next.effects) setLightEffects(next.effects);
+        if (next.presets) setLightPresets(next.presets);
+        if (next.roles) setMusic({...music, roles: next.roles});
+    };
+    const ruleLights = sceneLights.filter(canHaveRules);
+    const ruleLampCount = Object.keys(cleanRules((music.color_rules ?? {}) as ColorRules, sceneLights)).length;
+    const toggleSection = (key: string) => setSections(prev => ({...prev, [key]: !prev[key]}));
+
+    // closed sections say in one line what differs from the default
+    const colorsSummary: Array<string> = [];
+    if (tun.saturation) {
+        colorsSummary.push(t("sum_intensity", {v: (tun.saturation > 0 ? "+" : "") + Math.round(tun.saturation)}));
+    }
+    if (tun.brightenDeep) {
+        colorsSummary.push(t("sum_deep_brighter"));
+    }
+    if (tun.lightenDeep) {
+        colorsSummary.push(t("sum_deep_lighten", {v: Math.round(tun.lightenDeep)}));
+    }
+    if (!tun.dynamic && tun.shuffle) {
+        colorsSummary.push(t("sum_shuffle"));
+    }
+    if (hasGradient && !gradient) {
+        colorsSummary.push(t("sum_gradient_off"));
+    }
+    const lampsSum = lampsSummary(t, lamps, sceneLights, musicOn);
+    const flowSummary = tun.dynamic ?
+        (tun.dynamicPerLight ?
+            t("sum_interval_range", {a: tun.dynamicIntervalMin, b: tun.dynamicIntervalMax}) :
+            (tun.dynamicIntervalValue !== DEFAULT_TUNABLES.dynamicIntervalValue || tun.dynamicTransitionValue !== DEFAULT_TUNABLES.dynamicTransitionValue ?
+                t("sum_interval", {n: tun.dynamicIntervalValue}) : "")) :
+        (tun.customTransition ? t("sum_transition", {n: tun.customTransitionValue}) : "");
+    const musicSummary = [
+        music.media_player === MEDIA_PLAYER_ANY ? t("music_player_any") :
+            (music.media_player ? stateName(music.media_player) : t("music_player_auto")),
+        t(music.auto_start === "follow" ? "music_auto_follow" : music.auto_start === "always" ? "music_auto_always" : "music_auto_never")
+    ].join(" · ");
 
     return (
         <div className={"sp-overlay"} onClick={(e) => {
@@ -393,15 +474,15 @@ export const SceneEditor: React.FunctionComponent<{
             <div className={"sp-sheet"} role={"dialog"} aria-modal={"true"} aria-label={editing ? t("editor_edit") : t("editor_new")}>
                 <div className={"sp-sheet-head"}>
                     {
-                        picker && presetId ?
-                            <button className={"sp-icon-btn"} aria-label={t("back")} onClick={() => setPicker(false)}>
+                        (picker && presetId) || (!picker && lamp) ?
+                            <button className={"sp-icon-btn"} aria-label={t("back")} onClick={() => (picker ? setPicker(false) : setLamp(null))}>
                                 <HaIcon icon={"mdi:arrow-left"} size={24}/>
                             </button> :
                             <button className={"sp-icon-btn"} aria-label={t("close")} onClick={onClose}>
                                 <HaIcon icon={"mdi:close"} size={24}/>
                             </button>
                     }
-                    <div className={"sp-sheet-title"}>{picker ? t("choose_preset") : (editing ? t("editor_edit") : t("editor_new"))}</div>
+                    <div className={"sp-sheet-title"}>{picker ? t("choose_preset") : lamp ? stateName(lamp) : (editing ? t("editor_edit") : t("editor_new"))}</div>
                     {!picker && <button className={"sp-btn text"} onClick={tryOnLights}>{t("test")}</button>}
                 </div>
 
@@ -434,7 +515,36 @@ export const SceneEditor: React.FunctionComponent<{
                             </div>
                             {pickerPresets.length === 0 && <div className={"sp-secondary"}>{t("no_results")}</div>}
                         </div> :
+                        lamp && lampRules && sceneLights.some(l => l.entity_id === lamp) ?
+                        <CoverRuleDetail
+                            t={t}
+                            light={sceneLights.find(l => l.entity_id === lamp)!}
+                            rules={((music.color_rules ?? {})[lamp] ?? []) as Array<ColorRule>}
+                            onChange={(rules) => setMusic({...music, color_rules: {...(music.color_rules ?? {}), [lamp]: rules}})}
+                        /> :
+                        lamp ?
+                        <LampDetail
+                            t={t}
+                            entityId={lamp}
+                            light={sceneLights.find(l => l.entity_id === lamp)}
+                            settings={lamps}
+                            music={musicOn}
+                            onChange={changeLamps}
+                        /> :
                         <div className={"sp-sheet-body"}>
+                            <div className={"sp-preset-row"}>
+                                {
+                                    presetImage(preset) ?
+                                        <img className={"sp-preset-thumb"} src={presetImage(preset)} alt={""}/> :
+                                        <span className={"sp-preset-thumb"}/>
+                                }
+                                <div className={"sp-grow"}>
+                                    <div className={"sp-secondary sp-small"}>{t("preset")}</div>
+                                    <div className={"sp-strong"}>{preset?.name ?? t("unknown_preset")}</div>
+                                </div>
+                                <button className={"sp-btn text save-scene-preset"} onClick={() => setPicker(true)}>{t("change")}</button>
+                            </div>
+
                             <label className={"sp-field"}>
                                 <span className={"sp-field-label"}>{t("name")}</span>
                                 <input
@@ -470,82 +580,7 @@ export const SceneEditor: React.FunctionComponent<{
                                 }
                             </div>
 
-                            <div className={"sp-preset-row"}>
-                                {
-                                    presetImage(preset) ?
-                                        <img className={"sp-preset-thumb"} src={presetImage(preset)} alt={""}/> :
-                                        <span className={"sp-preset-thumb"}/>
-                                }
-                                <div className={"sp-grow"}>
-                                    <div className={"sp-secondary sp-small"}>{t("preset")}</div>
-                                    <div className={"sp-strong"}>{preset?.name ?? t("unknown_preset")}</div>
-                                </div>
-                                <button className={"sp-btn text save-scene-preset"} onClick={() => setPicker(true)}>{t("change")}</button>
-                            </div>
-
                             <TargetField hass={hass} t={t} value={targets} onChange={setTargets}/>
-
-                            {
-                                musicOn &&
-                                <div className={"sp-field scene-music"}>
-                                    <div className={"sp-strong"}>{t("music_heading")}</div>
-                                    <div className={"sp-secondary sp-small"}>{t("music_help")}</div>
-                                    <label className={"sp-field"}>
-                                        <span className={"sp-field-label"}>{t("music_player")}</span>
-                                        <select
-                                            className={"sp-input scene-music-player"}
-                                            value={music.media_player ?? ""}
-                                            onChange={(e) => setMusic({...music, media_player: e.target.value})}
-                                        >
-                                            <option value={""}>{t("music_player_auto")}</option>
-                                            <option value={MEDIA_PLAYER_ANY}>{t("music_player_any")}</option>
-                                            {speakers.map(sp => (
-                                                <option key={"mp_" + sp.entity_id} value={sp.entity_id}>{sp.name}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <span className={"sp-field-label"}>{t("music_auto")}</span>
-                                    <Segmented
-                                        className={"scene-music-auto"}
-                                        options={[
-                                            {value: "never", label: t("music_auto_never")},
-                                            {value: "follow", label: t("music_auto_follow")},
-                                            {value: "always", label: t("music_auto_always")}
-                                        ]}
-                                        value={music.auto_start ?? "never"}
-                                        onChange={(v) => setMusic({...music, auto_start: v as MusicSettings["auto_start"]})}
-                                    />
-                                    <div className={"sp-secondary sp-small"}>
-                                        {t(music.auto_start === "follow" ? "music_auto_help_follow" : music.auto_start === "always" ? "music_auto_help_always" : "music_auto_help_never")}
-                                    </div>
-                                    {
-                                        music.auto_start !== "never" &&
-                                        <SwitchRow
-                                            label={t("music_when_on")}
-                                            value={!!music.when_on}
-                                            onChange={(v) => setMusic({...music, when_on: v})}
-                                            indent
-                                            className={"scene-music-when-on"}
-                                        />
-                                    }
-                                    <SwitchRow
-                                        label={t("music_resume")}
-                                        value={!!music.resume}
-                                        onChange={(v) => setMusic({...music, resume: v})}
-                                        className={"scene-music-resume"}
-                                    />
-                                    <div className={"sp-secondary sp-small"}>{t(music.resume ? "music_resume_help_on" : "music_resume_help_off")}</div>
-                                    <FocusField t={t} value={music.focus ?? 100} onChange={(v) => setMusic({...music, focus: v})}/>
-                                    <div className={"sp-secondary sp-small"}>{t("music_roles_help")}</div>
-                                    <div className={"sp-secondary sp-small"}>{t("music_end_help")}</div>
-                                </div>
-                            }
-
-                            <Segmented
-                                options={[{value: "once", label: t("mode_once")}, {value: "dynamic", label: t("mode_dynamic")}]}
-                                value={tun.dynamic ? "dynamic" : "once"}
-                                onChange={(v) => set("dynamic", v === "dynamic")}
-                            />
 
                             <BrightnessField
                                 t={t}
@@ -560,236 +595,261 @@ export const SceneEditor: React.FunctionComponent<{
                                 onChange={(enabled, value) => setTun(prev => ({...prev, customBrightness: enabled, customBrightnessValue: value}))}
                             />
 
-                            <SaturationField t={t} value={tun.saturation} onChange={(v) => set("saturation", v)}/>
-                            <DeepColorsField
-                                t={t}
-                                brighten={tun.brightenDeep}
-                                lighten={tun.lightenDeep}
-                                onBrighten={(v) => set("brightenDeep", v)}
-                                onLighten={(v) => set("lightenDeep", v)}
+                            <Segmented
+                                options={[{value: "once", label: t("mode_once")}, {value: "dynamic", label: t("mode_dynamic")}]}
+                                value={tun.dynamic ? "dynamic" : "once"}
+                                onChange={(v) => set("dynamic", v === "dynamic")}
                             />
 
-                            <Collapsible
-                                label={t("more_options")}
-                                hint={tun.dynamic ? t("more_dynamic_hint") : t("more_once_hint")}
-                                open={moreOpen}
-                                onToggle={() => setMoreOpen(!moreOpen)}
-                            >
-                                <MoreOptions t={t} tun={tun} set={set}/>
-                                <SwitchRow label={t("skip_cycle")} value={skipCycle} onChange={setSkipCycle} className={"scene-skip-cycle"}/>
-                                <div className={"sp-secondary sp-small"}>{t("skip_cycle_help")}</div>
-                            </Collapsible>
-
-                            {
-                                (sceneLights.length > 0 || leftOut.length > 0) &&
-                                <div className={"sp-field save-scene-light-brightness"}>
-                                    <div className={"sp-field-head"}>
-                                        <span className={"sp-strong"}>{t("lights_heading")}</span>
-                                        <span className={"sp-secondary sp-small"}>{t("n_lights", {n: sceneLights.length})}</span>
-                                    </div>
-                                    <div className={"sp-secondary sp-small"}>{t("lights_help")}</div>
-                                    {
-                                        sceneLights.some(l => l.gradient) &&
-                                        <>
-                                            <SwitchRow label={t("gradient_switch")} value={gradient} onChange={setGradient} className={"scene-gradient"}/>
-                                            <div className={"sp-secondary sp-small"}>{t("gradient_help")}</div>
-                                        </>
-                                    }
-                                    {
-                                        sceneLights.some(l => l.effect_list && l.effect_list.length > 0) &&
-                                        <div className={"sp-secondary sp-small"}>{t("effect_help")}</div>
-                                    }
-                                    <div className={"sp-list"}>
-                                        {sceneLights.map(light => {
-                                            const value = lightBrightness[light.entity_id];
-                                            const isGroup = keepGroups.includes(light.entity_id);
-                                            const isOptional = optional.includes(light.entity_id);
-                                            return (
-                                                <div key={"lb_" + light.entity_id} className={"sp-list-row scene-light-row"}>
-                                                    <div className={"sp-list-main"}>
-                                                        <span className={"sp-grow"}>
-                                                            {light.name}
-                                                            {isGroup && <span className={"sp-secondary sp-small"}> · {t("as_one_light")}</span>}
-                                                            {light.gradient && gradient && <span className={"sp-secondary sp-small"}> · {t("gradient_badge")}</span>}
-                                                            {light.soft_fade && <span className={"sp-secondary sp-small scene-light-soft"} title={t("soft_fade")}> · {t("soft_fade_badge")}</span>}
-                                                        </span>
-                                                        <span className={"sp-num small"}>
-                                                            <input
-                                                                type={"number"}
-                                                                min={0}
-                                                                max={100}
-                                                                placeholder={"–"}
-                                                                aria-label={t("brightness")}
-                                                                value={value === undefined ? "" : value}
-                                                                onChange={(e) => {
-                                                                    const raw = e.target.value;
-                                                                    const next = {...lightBrightness};
-                                                                    if (raw === "") {
-                                                                        delete next[light.entity_id];
-                                                                    } else {
-                                                                        next[light.entity_id] = Math.max(0, Math.min(100, Number(raw)));
-                                                                    }
-                                                                    setLightBrightness(next);
-                                                                }}
-                                                            />
-                                                            <span className={"sp-unit"}>%</span>
-                                                        </span>
-                                                    </div>
-                                                    {
-                                                        light.effect_list && light.effect_list.length > 0 && !isOptional &&
-                                                            <div className={"scene-light-effect"}>
-                                                                <input
-                                                                    className={"sp-input"}
-                                                                    type={"text"}
-                                                                    list={"fx_" + light.entity_id.replace(/\./g, "_")}
-                                                                    placeholder={t("effect_none")}
-                                                                    aria-label={t("effect")}
-                                                                    value={lightEffects[light.entity_id] ?? ""}
-                                                                    onChange={(e) => {
-                                                                        const next = {...lightEffects};
-                                                                        const raw = e.target.value;
-                                                                        if (raw.trim()) {
-                                                                            next[light.entity_id] = raw;
-                                                                        } else {
-                                                                            delete next[light.entity_id];
-                                                                        }
-                                                                        setLightEffects(next);
-                                                                    }}
-                                                                />
-                                                                <datalist id={"fx_" + light.entity_id.replace(/\./g, "_")}>
-                                                                    {light.effect_list.map(effect => <option key={effect} value={effect}/>)}
-                                                                </datalist>
-                                                            </div>
-                                                    }
-                                                    <div className={"sp-list-actions"}>
-                                                        {
-                                                            musicOn && (["main", "accent"] as const).map(role => (
-                                                                <button
-                                                                    key={role}
-                                                                    className={"sp-chip small scene-light-role-" + role + (music.roles?.[light.entity_id] === role ? " active" : "")}
-                                                                    title={t(role === "main" ? "music_role_main_help" : "music_role_accent_help")}
-                                                                    aria-pressed={music.roles?.[light.entity_id] === role}
-                                                                    onClick={() => {
-                                                                        const next = {...(music.roles ?? {})};
-                                                                        if (next[light.entity_id] === role) {
-                                                                            delete next[light.entity_id];
-                                                                        } else {
-                                                                            next[light.entity_id] = role;
-                                                                        }
-                                                                        setMusic({...music, roles: next});
-                                                                    }}
-                                                                >
-                                                                    {t(role === "main" ? "music_role_main" : "music_role_accent")}
-                                                                </button>
-                                                            ))
-                                                        }
-                                                        <button
-                                                            className={"sp-chip small scene-light-optional" + (isOptional ? " active" : "")}
-                                                            title={t("only_if_on_help")}
-                                                            aria-pressed={isOptional}
-                                                            onClick={() => toggleIn(optional, setOptional, light.entity_id)}
-                                                        >
-                                                            {t("only_if_on")}
-                                                        </button>
-                                                        {
-                                                            isGroup &&
-                                                            <button className={"sp-chip small scene-light-split"} onClick={() => toggleIn(keepGroups, setKeepGroups, light.entity_id)}>
-                                                                {t("split_group")}
-                                                            </button>
-                                                        }
-                                                        <button
-                                                            className={"sp-chip small scene-light-off" + (lightBrightness[light.entity_id] === 0 ? " active" : "")}
-                                                            title={t("light_off_help")}
-                                                            onClick={() => {
-                                                                const next = {...lightBrightness};
-                                                                if (next[light.entity_id] === 0) {
-                                                                    delete next[light.entity_id];
-                                                                } else {
-                                                                    next[light.entity_id] = 0;
-                                                                    const effects = {...lightEffects};
-                                                                    delete effects[light.entity_id];
-                                                                    setLightEffects(effects);
-                                                                }
-                                                                setLightBrightness(next);
-                                                            }}
-                                                        >
-                                                            {t("light_off")}
-                                                        </button>
-                                                        <button
-                                                            className={"sp-chip small scene-light-exclude"}
-                                                            onClick={() => {
-                                                                setExclude([...exclude, light.entity_id]);
-                                                                setOptional(optional.filter(e => e !== light.entity_id));
-                                                            }}
-                                                        >
-                                                            {t("leave_out")}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
+                            <div className={"sp-sections"}>
+                                <div className={"sp-sections-hint"}>{t("sec_hint")}</div>
+                                {
+                                    musicOn &&
+                                    <Section
+                                        icon={"mdi:music-note"}
+                                        label={t("sec_music")}
+                                        summary={musicSummary}
+                                        open={!!sections.music}
+                                        onToggle={() => toggleSection("music")}
+                                        className={"scene-music"}
+                                    >
+                                        <label className={"sp-field"}>
+                                            <span className={"sp-field-label"}>{t("music_player")}</span>
+                                            <select
+                                                className={"sp-input scene-music-player"}
+                                                value={music.media_player ?? ""}
+                                                onChange={(e) => setMusic({...music, media_player: e.target.value})}
+                                            >
+                                                <option value={""}>{t("music_player_auto")}</option>
+                                                <option value={MEDIA_PLAYER_ANY}>{t("music_player_any")}</option>
+                                                {speakers.map(sp => (
+                                                    <option key={"mp_" + sp.entity_id} value={sp.entity_id}>{sp.name}</option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        <span className={"sp-field-label"}>{t("music_auto")}</span>
+                                        <Segmented
+                                            className={"scene-music-auto"}
+                                            options={[
+                                                {value: "never", label: t("music_auto_never")},
+                                                {value: "follow", label: t("music_auto_follow")},
+                                                {value: "always", label: t("music_auto_always")}
+                                            ]}
+                                            value={music.auto_start ?? "never"}
+                                            onChange={(v) => setMusic({...music, auto_start: v as MusicSettings["auto_start"]})}
+                                        />
+                                        <div className={"sp-secondary sp-small"}>
+                                            {t(music.auto_start === "follow" ? "music_auto_help_follow" : music.auto_start === "always" ? "music_auto_help_always" : "music_auto_help_never")}
+                                        </div>
                                         {
-                                            leftOut.length > 0 &&
-                                            <button className={"sp-list-row sp-list-more"} onClick={() => setShowLeftOut(!showLeftOut)}>
-                                                <span className={"sp-grow"}>{t("show_left_out", {n: leftOut.length})}</span>
-                                                <span className={"sp-link"}>{showLeftOut ? t("hide") : t("show")}</span>
+                                            music.auto_start !== "never" &&
+                                            <SwitchRow
+                                                label={t("music_when_on")}
+                                                value={!!music.when_on}
+                                                onChange={(v) => setMusic({...music, when_on: v})}
+                                                indent
+                                                className={"scene-music-when-on"}
+                                            />
+                                        }
+                                        <SwitchRow
+                                            label={t("music_resume")}
+                                            sub={t(music.resume ? "music_resume_help_on" : "music_resume_help_off")}
+                                            value={!!music.resume}
+                                            onChange={(v) => setMusic({...music, resume: v})}
+                                            className={"scene-music-resume"}
+                                        />
+                                        <FocusField t={t} value={music.focus ?? 100} onChange={(v) => setMusic({...music, focus: v})}/>
+                                        <div className={"sp-secondary sp-small"}>{t("music_end_help")}</div>
+                                    </Section>
+                                }
+
+                                {
+                                    musicOn && ruleLights.length > 0 &&
+                                    <Section
+                                        icon={"mdi:auto-fix"}
+                                        label={t("sec_cover_rules")}
+                                        summary={ruleLampCount > 0 ? t("sum_n_rule_lamps", {n: ruleLampCount}) : t("sum_none")}
+                                        plain={ruleLampCount === 0}
+                                        open={!!sections.rules}
+                                        onToggle={() => toggleSection("rules")}
+                                        className={"scene-cover-rules-section"}
+                                    >
+                                        <CoverRuleList
+                                            t={t}
+                                            lights={ruleLights}
+                                            rules={(music.color_rules ?? {}) as ColorRules}
+                                            onOpen={(id) => {
+                                                setLampRules(true);
+                                                setLamp(id);
+                                            }}
+                                        />
+                                    </Section>
+                                }
+
+                                <Section
+                                    icon={"mdi:palette-outline"}
+                                    label={t("sec_colors")}
+                                    summary={colorsSummary.join(" · ") || t("sum_default")}
+                                    plain={colorsSummary.length === 0}
+                                    open={!!sections.colors}
+                                    onToggle={() => toggleSection("colors")}
+                                    className={"scene-colors"}
+                                >
+                                    <SaturationField t={t} value={tun.saturation} onChange={(v) => set("saturation", v)}/>
+                                    <DeepColorsField
+                                        t={t}
+                                        brighten={tun.brightenDeep}
+                                        lighten={tun.lightenDeep}
+                                        onBrighten={(v) => set("brightenDeep", v)}
+                                        onLighten={(v) => set("lightenDeep", v)}
+                                    />
+                                    {!tun.dynamic && <MoreOptions t={t} tun={tun} set={set} part={"colors"} advanced={advanced}/>}
+                                    {
+                                        hasGradient &&
+                                        <SwitchRow
+                                            label={t("gradient_switch")}
+                                            sub={t("gradient_help")}
+                                            value={gradient}
+                                            onChange={setGradient}
+                                            className={"scene-gradient"}
+                                        />
+                                    }
+                                </Section>
+
+                                {
+                                    (sceneLights.length > 0 || exclude.length > 0) &&
+                                    <Section
+                                        icon={"mdi:lightbulb-multiple-outline"}
+                                        label={t("sec_lamps")}
+                                        summary={lampsSum}
+                                        plain={lampsSum === t("sum_default")}
+                                        open={!!sections.lamps}
+                                        onToggle={() => toggleSection("lamps")}
+                                        className={"save-scene-light-brightness"}
+                                    >
+                                        <LampList
+                                            t={t}
+                                            lights={sceneLights}
+                                            settings={lamps}
+                                            gradientOn={gradient}
+                                            music={musicOn}
+                                            nameOf={stateName}
+                                            onOpen={(id) => {
+                                                setLampRules(false);
+                                                setLamp(id);
+                                            }}
+                                        />
+                                        {
+                                            groupCandidates.length > 0 &&
+                                            <div className={"sp-field"}>
+                                                <span className={"sp-field-label"}>{t("groups_heading")}</span>
+                                                <div className={"sp-options"}>
+                                                    {groupCandidates.map(group => (
+                                                        <SwitchRow
+                                                            key={"kg_" + group.entity_id}
+                                                            label={group.name}
+                                                            sub={t("as_one_light_help")}
+                                                            value={false}
+                                                            className={"scene-group-keep"}
+                                                            onChange={() => toggleIn(keepGroups, setKeepGroups, group.entity_id)}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        }
+                                    </Section>
+                                }
+
+                                <Section
+                                    icon={"mdi:floor-plan"}
+                                    label={t("sec_canvas")}
+                                    summary={spatial ? t("sum_canvas_on") : t("sum_canvas_off")}
+                                    plain={!spatial}
+                                    open={!!sections.canvas}
+                                    onToggle={() => toggleSection("canvas")}
+                                    className={"scene-canvas"}
+                                >
+                                    <SwitchRow label={t("spatial_switch")} value={spatial} onChange={setSpatial} className={"scene-spatial"}/>
+                                    {
+                                        spatial &&
+                                        <RoomCanvas
+                                            hass={hass}
+                                            t={t}
+                                            lights={sceneLights}
+                                            areaId={areaId}
+                                            image={preset && presetId !== MUSIC_PRESET_ID ? presetImage(preset) : undefined}
+                                            moving={tun.dynamic}
+                                            direction={direction}
+                                            onDirection={setDirection}
+                                            preview
+                                            onOpenPlan={() => setPlanOpen(true)}
+                                            version={planVersion}
+                                            presetId={presetId !== MUSIC_PRESET_ID ? presetId : undefined}
+                                            saturation={tun.saturation}
+                                        />
+                                    }
+                                    {
+                                        planOpen &&
+                                        <RoomPlanDialog
+                                            hass={hass}
+                                            t={t}
+                                            areaId={areaId}
+                                            lights={sceneLights}
+                                            image={preset && presetId !== MUSIC_PRESET_ID ? presetImage(preset) : undefined}
+                                            onClose={() => {
+                                                setPlanOpen(false);
+                                                setPlanVersion(v => v + 1);
+                                            }}
+                                        />
+                                    }
+                                </Section>
+
+                                <Section
+                                    icon={"mdi:timer-outline"}
+                                    label={t("sec_flow")}
+                                    summary={flowSummary || t("sum_default")}
+                                    plain={!flowSummary}
+                                    open={!!sections.flow}
+                                    onToggle={() => toggleSection("flow")}
+                                    className={"scene-flow"}
+                                >
+                                    <MoreOptions t={t} tun={tun} set={set} part={"timing"} advanced={advanced}/>
+                                </Section>
+
+                                <Section
+                                    icon={"mdi:gesture-tap-button"}
+                                    label={t("sec_automation")}
+                                    summary={skipCycle ? t("sum_skip") : t("sum_default")}
+                                    plain={!skipCycle}
+                                    open={!!sections.auto}
+                                    onToggle={() => toggleSection("auto")}
+                                    className={"scene-automation"}
+                                >
+                                    <SwitchRow
+                                        label={t("skip_cycle")}
+                                        sub={t("skip_cycle_help")}
+                                        value={skipCycle}
+                                        onChange={setSkipCycle}
+                                        className={"scene-skip-cycle"}
+                                    />
+                                    <div className={"sp-automation"}>
+                                        <HaIcon icon={"mdi:robot-outline"} size={20}/>
+                                        <div className={"sp-grow"}>
+                                            <div className={"sp-secondary sp-small"}>{t("use_in_automations")}</div>
+                                            {
+                                                entityId ?
+                                                    <code className={"sp-entity-id"}>{entityId}</code> :
+                                                    <div className={"sp-small"}>{t("entity_after_save")}</div>
+                                            }
+                                        </div>
+                                        {
+                                            entityId &&
+                                            <button className={"sp-icon-btn scene-copy-id"} title={t("copy")} aria-label={t("copy")} onClick={copyEntityId}>
+                                                <HaIcon icon={copied ? "mdi:check" : "mdi:content-copy"} size={20}/>
                                             </button>
                                         }
-                                        {
-                                            showLeftOut && leftOut.map(e => (
-                                                <div key={"ex_" + e} className={"sp-list-row muted"}>
-                                                    <div className={"sp-list-main"}>
-                                                        <span className={"sp-grow"}>{stateName(e)}</span>
-                                                        <button
-                                                            className={"sp-chip small scene-light-off"}
-                                                            title={t("light_off_help")}
-                                                            onClick={() => {
-                                                                setExclude(exclude.filter(x => x !== e));
-                                                                setLightBrightness({...lightBrightness, [e]: 0});
-                                                            }}
-                                                        >
-                                                            {t("light_off")}
-                                                        </button>
-                                                        <button className={"sp-chip small scene-light-include"} onClick={() => setExclude(exclude.filter(x => x !== e))}>
-                                                            {t("add_back")}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            ))
-                                        }
                                     </div>
-                                    {
-                                        groupCandidates.length > 0 &&
-                                        <div className={"sp-field"}>
-                                            <div className={"sp-strong"}>{t("groups_heading")}</div>
-                                            <div className={"sp-secondary sp-small"}>{t("as_one_light_help")}</div>
-                                            {groupCandidates.map(group => (
-                                                <div key={"kg_" + group.entity_id} className={"sp-list-main"}>
-                                                    <span className={"sp-grow"}>{group.name}</span>
-                                                    <button className={"sp-chip small scene-group-keep"} onClick={() => toggleIn(keepGroups, setKeepGroups, group.entity_id)}>
-                                                        {t("as_one_light")}
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    }
-                                </div>
-                            }
-
-                            <div className={"sp-automation"}>
-                                <HaIcon icon={"mdi:robot-outline"} size={20}/>
-                                <div className={"sp-grow"}>
-                                    <div className={"sp-secondary sp-small"}>{t("use_in_automations")}</div>
-                                    {
-                                        entityId ?
-                                            <code className={"sp-entity-id"}>{entityId}</code> :
-                                            <div className={"sp-small"}>{t("entity_after_save")}</div>
-                                    }
-                                </div>
-                                {
-                                    entityId &&
-                                    <button className={"sp-btn small scene-copy-id"} onClick={copyEntityId}>{copied ? t("copied") : t("copy")}</button>
-                                }
+                                </Section>
                             </div>
 
                             {error && <div className={"sp-error"}>{error}</div>}
@@ -797,7 +857,14 @@ export const SceneEditor: React.FunctionComponent<{
                 }
 
                 {
-                    !picker &&
+                    !picker && lamp &&
+                    <div className={"sp-sheet-foot"}>
+                        <span className={"sp-grow"}/>
+                        <button className={"sp-btn primary scene-light-done"} onClick={() => setLamp(null)}>{t("done")}</button>
+                    </div>
+                }
+                {
+                    !picker && !lamp &&
                     <div className={"sp-sheet-foot"}>
                         {
                             editing &&
@@ -830,8 +897,10 @@ export function draftFromScene(scene: SavedScene, tun: Tunables, areaId: string 
         optional: scene.optional ?? [],
         lightBrightness: scene.light_brightness ?? {},
         lightEffects: scene.light_effects ?? {},
+        lightPresets: scene.light_presets ?? {},
         music: scene.music,
         gradient: scene.gradient,
-        skipCycle: !!scene.skip_cycle
+        skipCycle: !!scene.skip_cycle,
+        spatial: scene.spatial
     };
 }

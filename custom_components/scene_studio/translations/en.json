@@ -60,6 +60,10 @@
           "name": "Effect per light",
           "description": "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
         },
+        "light_presets": {
+          "name": "WLED preset per light",
+          "description": "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+        },
         "gradient": {
           "name": "Gradient lamps",
           "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
@@ -75,6 +79,10 @@
         "lighten_deep": {
           "name": "Lighten deep colors",
           "description": "Optional, 0 to 100, default 0. Mixes white into colors that give little light, so the room stays bright; bright colors are not changed. With brighten_deep only what the brightness could not make up."
+        },
+        "spatial": {
+          "name": "Colors by place in the room",
+          "description": "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
         }
       }
     },
@@ -142,6 +150,10 @@
           "name": "Effect per light",
           "description": "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
         },
+        "light_presets": {
+          "name": "WLED preset per light",
+          "description": "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+        },
         "gradient": {
           "name": "Gradient lamps",
           "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
@@ -157,6 +169,10 @@
         "lighten_deep": {
           "name": "Lighten deep colors",
           "description": "Optional, 0 to 100, default 0. Mixes white into colors that give little light, so the room stays bright; bright colors are not changed. With brighten_deep only what the brightness could not make up."
+        },
+        "spatial": {
+          "name": "Colors by place in the room",
+          "description": "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
         }
       }
     },
@@ -264,13 +280,17 @@
           "name": "Effect per light",
           "description": "Optional. An effect of the light itself (from its effect list, e.g. Nanoleaf, Govee, WLED) per light, e.g. light.shapes: Northern Lights. The effect replaces the colors and brightness of the preset for this light."
         },
+        "light_presets": {
+          "name": "WLED preset per light",
+          "description": "Optional. A preset saved on a WLED device per light, e.g. light.wled_strip: Fireplace. The preset replaces the colors and brightness of the scene for this light. Only for lights of the WLED integration; a preset the device does not have is ignored."
+        },
         "gradient": {
           "name": "Gradient lamps",
           "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
         },
         "music": {
           "name": "Music scene",
-          "description": "Optional. Makes this a music scene: the colors come from the album cover of the media player (media_player: an entity, or \"any\" for whichever speaker is playing), the preset is used until a cover is known. auto_start: never (only when selected), follow (when music starts while a music scene is active in another room) or always. By default it starts by itself only if no light of the scene is on; when_on: true starts it anyway. resume: true continues the scene when its lights were turned off and come back on within 30 minutes while the music plays (default false: lights off ends it). focus: which colors of the cover count, 100 the most vivid ones (default), 0 the largest areas. roles: lights that show only the main color (main) or only the accent colors (accent) of the cover, by entity ID; lights without a role get all colors."
+          "description": "Optional. Makes this a music scene: the colors come from the album cover of the media player (media_player: an entity, or \"any\" for whichever speaker is playing), the preset is used until a cover is known. auto_start: never (only when selected), follow (when music starts while a music scene is active in another room) or always. By default it starts by itself only if no light of the scene is on; when_on: true starts it anyway. resume: true continues the scene when its lights were turned off and come back on within 30 minutes while the music plays (default false: lights off ends it). focus: which colors of the cover count, 100 the most vivid ones (default), 0 the largest areas. roles: lights that show only the main color (main) or only the accent colors (accent) of the cover, by entity ID; lights without a role get all colors. color_rules: effects or WLED presets by cover color, per light a list of rules, each with colors (of red, orange, yellow, green, turquoise, blue, purple, pink, white, dark) and either effect or preset; a light whose cover color has a rule shows that instead of the cover colors."
         },
         "saturation": {
           "name": "Color intensity",
@@ -291,6 +311,10 @@
         "skip_cycle": {
           "name": "Skip when stepping through",
           "description": "Optional. Leave this scene out when step_room_scene steps through the scenes of its room (e.g. a scene only for motion light)."
+        },
+        "spatial": {
+          "name": "Colors by place in the room",
+          "description": "Optional. Lights with a place on a room plan (scene editor) get the color the picture of the preset has there. An empty object turns it on; direction (0-359, 0 = right, 90 = down) is where a dynamic scene moves the picture to."
         }
       }
     },

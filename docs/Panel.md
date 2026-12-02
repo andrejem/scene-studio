@@ -78,21 +78,34 @@ The editor works on its own copy of the scene; the *Presets* tab is not changed 
 
 ![Scene editor on a wide screen](../img/panel-desktop-editor.png)
 
-| Field | Meaning |
+The essentials are at the top, everything else is in sections that are closed at first. A closed
+section says in one line what differs from the default (*Intensity +20*, *2 with effect · 1 off*),
+so a scene can be read at a glance.
+
+| At the top | Meaning |
 |---|---|
+| **Preset** | **Change** opens the preset picker (search, favorites first). The preset **Music** makes it a [music scene](Music%20scenes.md) |
 | **Name** | Name of the scene and its scene entity. A new scene is named after room and preset (*Bedroom Relax*) until you type a name |
 | **Room** | Area of the scene entity (admins). Same as setting the area in the entity settings |
-| **Preset** | **Change** opens the preset picker (search, favorites first). The preset **Music** makes it a [music scene](Music%20scenes.md) |
-| **Music** | Only with the preset Music: speaker, *Start by itself when music starts*, *Also when a light is already on* |
 | **Apply to** | The lights of the scene |
-| **Once / Dynamic**, **Brightness**, **Color intensity**, **More options** | As in the presets tab |
-| **Lights of this scene** | Brightness per light, *Only if on*, *Don't control*, groups as one light – see [Lights of a scene](Lights%20of%20a%20scene.md) |
-| **All colors on gradient lamps** | Only when the scene has a gradient lamp: off = one color on these lamps too ([gradient lamps](Lights%20of%20a%20scene.md#gradient-lamps)) |
-| **Use in automations** | Entity ID of the scene with a **Copy** button |
+| **Brightness**, **Once / Dynamic** | As in the presets tab |
+
+| Section | Content |
+|---|---|
+| **Music** | Only with the preset Music: speaker, starting by itself, which colors of the cover count |
+| **Effects by cover color** | Only with the preset Music and lights that have effects or WLED presets: [rules per light](Music%20scenes.md#effects-by-cover-color) |
+| **Colors** | Color intensity, deep colors, shuffle (once), *All colors on gradient lamps* (only with a [gradient lamp](Lights%20of%20a%20scene.md#gradient-lamps)) |
+| **Light details** | One row per light; tap a light for its own mask: scene color, effect, WLED preset or off, own brightness, optional, don't control – see [Lights of a scene](Lights%20of%20a%20scene.md) |
+| **Room canvas** | *Colors by place in the room* with the plan of the room, see [Room canvas](Room%20canvas.md) |
+| **Timing** | Transition (once) or interval and transition (dynamic) |
+| **Buttons & automations** | *Skip when stepping through the room*, and the entity ID of the scene with a copy button |
+
+Options for experts (per-light timing, smart shuffle) are shown when **Advanced mode** is turned on
+in your Home Assistant user profile, or when the scene already uses them.
 
 - **Try** applies the scene to the lights without saving.
 - **Save** overwrites the scene (its entity keeps the ID), **Save as new** creates another scene,
   **Delete** removes the scene and its entity.
 - Settings of the scene that are not shown are kept when saving.
 
-<img src="../img/scene-lights.png" width="320" alt="Lights of this scene">
+<img src="../img/scene-lights.png" width="320" alt="Light details"> <img src="../img/scene-light-detail.png" width="320" alt="The mask of one light">

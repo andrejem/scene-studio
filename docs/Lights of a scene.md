@@ -1,18 +1,24 @@
 # Lights of a scene
 
 A scene (or a single `apply_preset` / `start_dynamic_scene` call) does not have to treat all lights
-the same. In the scene editor, **Lights of this scene** lists every light the scene controls, with
-the same rules the services use.
+the same. In the scene editor, the section **Light details** lists every light of the scene with
+one short line: what this light does differently from the scene. Closed, the section sums it up
+(*2 with effect · 1 off*). The list can be searched.
 
-<img src="../img/scene-lights.png" width="320" alt="Lights of this scene">
+<img src="../img/scene-lights.png" width="320" alt="Light details: one row per light">
 
-| In the editor | Field | Effect |
+Tap a light to open its own mask:
+
+<img src="../img/scene-light-detail.png" width="320" alt="The mask of one light">
+
+| In the mask of a light | Field | Effect |
 |---|---|---|
-| Percent field | `light_brightness` | Own brightness for this light, e.g. 5 % for a long LED strip. Empty = scene brightness |
-| **Only if on** | `optional` | Takes part only if the light is on when the scene starts, joins later when it is turned on |
-| **Don't control** | `exclude` | The scene does not touch this light: it is neither turned on nor off nor changed. These lights are listed with **Control again** |
-| **As one light** | `keep_groups` | All lights of a light group get the same color. **Light by light** undoes it |
-| **Main** / **Accent** | `music.roles` | Only in music scenes: the light shows only the main color or only the accent colors of the album cover. Tap the active button again to remove the role. See [Music scenes](Music%20scenes.md#main-and-accent-lights) |
+| **Scene color** / **Effect** / **WLED preset** / **Off** | `light_effects`, `light_presets`, `light_brightness: 0` | What the light shows: the colors of the scene, one of its [own effects](#effects-of-a-light), a [preset of its WLED device](#wled-presets), or nothing (off when the scene starts). *Effect* and *WLED preset* only appear for lights that have them |
+| **Own brightness** | `light_brightness` | Own brightness for this light, e.g. 5 % for a long LED strip. *as the scene* = scene brightness |
+| **Optional** | `optional` | Takes part only if the light is on when the scene starts, joins later when it is turned on |
+| **Don't control** | `exclude` | The scene does not touch this light: it is neither turned on nor off nor changed. The light stays in the list as *not controlled* |
+| **As one light** | `keep_groups` | All lights of a light group get the same color. Turn the switch off to control them light by light again |
+| **Role with music** | `music.roles` | Only in music scenes: **Main** shows only the main color, **Accent** only the accent colors of the album cover. See [Music scenes](Music%20scenes.md#main-and-accent-lights) |
 
 ## Brightness per light, 0 % = off
 
@@ -66,9 +72,9 @@ smoothly through the others (up to 5). In a dynamic scene the gradient changes w
 
 Scene Studio finds these lamps by itself in the device list of Zigbee2MQTT; there is nothing to set
 up. Home Assistant's light entity knows only one color, so the gradient is sent to Zigbee2MQTT over
-MQTT. In the scene editor, gradient lamps are marked *gradient* under **Lights of this scene**, and
-**All colors on gradient lamps** switches it off for the scene (`gradient: false`): the lamps then get
-one color like any other lamp. Without Zigbee2MQTT (e.g. Hue Bridge) the lamps get one color as before.
+MQTT. In the scene editor, gradient lamps are marked *gradient* under **Light details**, and
+**All colors on gradient lamps** (section **Colors**) switches it off for the scene (`gradient: false`):
+the lamps then get one color like any other lamp. Without Zigbee2MQTT (e.g. Hue Bridge) the lamps get one color as before.
 
 The colors of the gradient are exactly the colors of the preset, as saturated as on the other lamps.
 (Up to 3.3, gradients came out pale: Zigbee2MQTT reads gradient colors without the usual sRGB gamma.)
@@ -76,13 +82,11 @@ The colors of the gradient are exactly the colors of the preset, as saturated as
 ## Effects of a light
 
 A lamp can show its own **effect** instead of the colors of the preset, e.g. a Nanoleaf, Govee or
-WLED effect. Next to each such light there is also an **Off** chip: it sets 0 % brightness, so the light
-goes off when the scene starts. Use it, not **Don't control**, when a scene should switch a lamp off. In the scene editor, each light that reports effects has a field **Effect** under
-**Lights of this scene**; the field suggests the effects of that lamp. Typing a name that the lamp
-does not have is ignored.
+WLED effect. In the mask of the light choose **Effect** and pick one from the list (it can be
+searched). The choice only appears for lights that report effects.
 
-A light with an effect gets the effect instead of its color and brightness. **Don't control** still
-wins: a light that is left out does not get the effect. Optional lights get the preset as before.
+A light with an effect gets the effect instead of its color and brightness. **Don't control** and
+**Off** still win: such a light does not get the effect. Optional lights get the preset as before.
 
 In a dynamic scene the effect is set once when the scene starts; the light then leaves the dynamic
 scene and keeps its effect. In the service call `scene_studio.apply_preset` and `start_dynamic_scene`
@@ -92,6 +96,28 @@ and in saved scenes, the effects are given as `light_effects`, a map from light 
 light_effects:
   light.office_ceiling: Moonlight
 ```
+
+To switch a lamp off with a scene use **Off**, not **Don't control**.
+
+## WLED presets
+
+WLED keeps its presets (what you saved in the WLED app, playlists included if saved as a preset) on
+a `select` entity of its own, not among the effects of the light. Scene Studio finds that entity
+over the WLED device of the light – there is nothing to set up and no naming rule. For lights of
+the WLED integration the mask of the light then offers **WLED preset** with the presets of the device.
+
+A preset replaces color and brightness of the scene for this light, like an effect: the light is
+turned on if needed and the preset is selected. If light and preset are both set, the preset wins.
+A preset the device no longer has is ignored; the light then gets the scene. In a dynamic scene the
+preset is selected once at the start and the light leaves the color loop.
+
+```yaml
+light_presets:
+  light.wled_strip: Fireplace
+```
+
+In [music scenes](Music%20scenes.md#effects-by-cover-color) effects and presets can also depend on
+the color of the album cover.
 
 ## Optional lights
 
@@ -129,5 +155,5 @@ data:
     light.reading_lamp: 0
 ```
 
-`exclude`, `keep_groups`, `optional` and `light_brightness` also work for `apply_preset` and
-`start_dynamic_scene`.
+`exclude`, `keep_groups`, `optional`, `light_brightness`, `light_effects` and `light_presets` also
+work for `apply_preset` and `start_dynamic_scene`.

@@ -76,7 +76,7 @@ class OptionalLights:
 
     def register(
         self, optional_ids, base_lights, preset_id, brightness, dynamic_scene_id=None,
-        light_brightness=None, saturation=None, brighten_deep=None, lighten_deep=None,
+        light_brightness=None, saturation=None, brighten_deep=None, lighten_deep=None, spatial=None,
     ):
         for entity_id in optional_ids:
             self._registrations[entity_id] = {
@@ -88,6 +88,7 @@ class OptionalLights:
                 "saturation": saturation,
                 "brighten_deep": brighten_deep,
                 "lighten_deep": lighten_deep,
+                "spatial": spatial,
             }
         self._resubscribe()
 
@@ -143,6 +144,7 @@ class OptionalLights:
             saturation=registration.get("saturation"),
             brighten_deep=registration.get("brighten_deep"),
             lighten_deep=registration.get("lighten_deep"),
+            spatial=registration.get("spatial"),
         )
         if dynamic_scene is not None:
             dynamic_scene.add_light(entity_id)

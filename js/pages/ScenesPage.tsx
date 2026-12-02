@@ -9,6 +9,7 @@ import {NewTile, PresetTile} from "../components/PresetTile";
 import HaIcon from "../components/hass/building_blocks/HaIcon";
 import {useLocalStorage} from "../hooks/useLocalStorage";
 import {RunningScene} from "../components/RunningStrip";
+import {RoomPlanDialog} from "../components/RoomCanvas";
 import {DAYTIME_PRESET_ID, MUSIC_PRESET_ID, SavedScene, areaName, entityAreaId, presetImage, sceneAreaId, sceneEntityId, stripRoomName} from "../tunables";
 
 const NO_ROOM = "__none__";
@@ -30,6 +31,7 @@ export const ScenesPage: React.FunctionComponent<{
     const [storedRoom, setRoom] = useLocalStorage<string>("scene_studio_room", "all");
     const isAdmin = !!hass?.user?.is_admin;
     // Arrange mode: the room being arranged and its scene ids in the new order
+    const [planRoom, setPlanRoom] = useState<string | null>(null);
     const [arranging, setArranging] = useState<string | null>(null);
     const [draft, setDraft] = useState<Array<string>>([]);
     const [saving, setSaving] = useState(false);
@@ -119,6 +121,14 @@ export const ScenesPage: React.FunctionComponent<{
         dragId.current = null;
     };
 
+    // room canvas (4.0): the plan of a room is set up here, once for all its scenes
+    const planButton = (g: Group) => {
+        if (!isAdmin || g.key === NO_ROOM) return null;
+        return <button className={"sp-icon-btn sp-room-plan-open"} title={t("room_plan")} onClick={() => setPlanRoom(g.key)}>
+            <HaIcon icon={"mdi:floor-plan"} size={20}/>
+        </button>;
+    };
+
     const arrangeButtons = (g: Group) => {
         if (!isAdmin || g.scenes.length < 2) return null;
         if (arranging !== g.key) {
@@ -206,6 +216,7 @@ export const ScenesPage: React.FunctionComponent<{
             </nav>
 
             <div className={"sp-main"}>
+                {planRoom && <RoomPlanDialog hass={hass} t={t} areaId={planRoom} onClose={() => setPlanRoom(null)}/>}
                 <div className={"sp-chips sp-room-chips"}>
                     <button className={"sp-chip" + (room === "all" ? " active" : "")} onClick={() => setRoom("all")}>{t("all")}</button>
                     {groups.map(g => (
@@ -217,6 +228,7 @@ export const ScenesPage: React.FunctionComponent<{
 
                 <div className={"sp-page-head"}>
                     <h2>{selectedRoom ? selectedRoom.name : t("all_scenes")}</h2>
+                    {selectedRoom && room !== "all" && planButton(selectedRoom)}
                     {selectedRoom && room !== "all" && arrangeButtons(selectedRoom)}
                     <button
                         className={"sp-btn primary sp-new-scene"}
@@ -233,6 +245,7 @@ export const ScenesPage: React.FunctionComponent<{
                             <div className={"sp-section-head"}>
                                 <h3>{g.name}</h3>
                                 <span className={"sp-section-tools"}>
+                                    {planButton(g)}
                                     {arrangeButtons(g)}
                                     {arranging !== g.key && <span className={"sp-secondary sp-small"}>{count(g.scenes.length)}</span>}
                                 </span>
@@ -241,52 +254,52 @@ export const ScenesPage: React.FunctionComponent<{
                         {arranging === g.key && <div className={"sp-secondary sp-small sp-hint"}>{t("arrange_hint")}</div>}
                         {
                             arranging === g.key ?
-                        <div className={"sp-grid small arranging"}>
-                            {draft.map(id => g.scenes.find(({scene}) => scene.id === id)).filter(Boolean).map(entry => {
-                                const scene = entry!.scene;
-                                return <div
-                                    key={"arr_" + scene.id}
-                                    data-scene-id={scene.id}
-                                    className={"sp-drag" + (dragId.current === scene.id ? " dragging" : "")}
-                                    onPointerDown={(e) => onPointerDown(e, scene.id)}
-                                    onPointerMove={onPointerMove}
-                                    onPointerUp={onPointerUp}
-                                    onPointerCancel={onPointerUp}
-                                >
-                                    <PresetTile
+                                <div className={"sp-grid small arranging"}>
+                                    {draft.map(id => g.scenes.find(({scene}) => scene.id === id)).filter(Boolean).map(entry => {
+                                        const scene = entry!.scene;
+                                        return <div
+                                            key={"arr_" + scene.id}
+                                            data-scene-id={scene.id}
+                                            className={"sp-drag" + (dragId.current === scene.id ? " dragging" : "")}
+                                            onPointerDown={(e) => onPointerDown(e, scene.id)}
+                                            onPointerMove={onPointerMove}
+                                            onPointerUp={onPointerUp}
+                                            onPointerCancel={onPointerUp}
+                                        >
+                                            <PresetTile
+                                                small
+                                                id={scene.id}
+                                                name={stripRoomName(scene.name, groupName(g))}
+                                                imgSrc={presetImage(presetMap[scene.preset_id])}
+                                            />
+                                        </div>;
+                                    })}
+                                </div> :
+                                <div className={"sp-grid small"}>
+                                    {g.scenes.map(({scene}) => (
+                                        <PresetTile
+                                            small
+                                            key={"scene_" + scene.id}
+                                            id={scene.id}
+                                            name={stripRoomName(scene.name, g.key === NO_ROOM ? "" : g.name)}
+                                            title={scene.name}
+                                            imgSrc={presetImage(presetMap[scene.preset_id])}
+                                            onClick={(id) => onActivate(id)}
+                                            actionIcon={"mdi:pencil"}
+                                            actionLabel={t("edit")}
+                                            onActionClick={() => onEdit(scene)}
+                                            badge={scene.preset_id === MUSIC_PRESET_ID ? t("music_badge") : scene.preset_id === DAYTIME_PRESET_ID ? t("daytime_badge") : (scene.dynamic ? t("badge_dynamic") : undefined)}
+                                            badgeIcon={scene.preset_id === MUSIC_PRESET_ID ? "mdi:music-note" : scene.preset_id === DAYTIME_PRESET_ID ? "mdi:theme-light-dark" : undefined}
+                                            active={activeIds.has(scene.id)}
+                                        />
+                                    ))}
+                                    <NewTile
                                         small
-                                        id={scene.id}
-                                        name={stripRoomName(scene.name, groupName(g))}
-                                        imgSrc={presetImage(presetMap[scene.preset_id])}
+                                        label={t("new_scene")}
+                                        icon={"mdi:plus"}
+                                        onClick={() => onNew(g.key === NO_ROOM ? undefined : g.key)}
                                     />
-                                </div>;
-                            })}
-                        </div> :
-                        <div className={"sp-grid small"}>
-                            {g.scenes.map(({scene}) => (
-                                <PresetTile
-                                    small
-                                    key={"scene_" + scene.id}
-                                    id={scene.id}
-                                    name={stripRoomName(scene.name, g.key === NO_ROOM ? "" : g.name)}
-                                    title={scene.name}
-                                    imgSrc={presetImage(presetMap[scene.preset_id])}
-                                    onClick={(id) => onActivate(id)}
-                                    actionIcon={"mdi:pencil"}
-                                    actionLabel={t("edit")}
-                                    onActionClick={() => onEdit(scene)}
-                                    badge={scene.preset_id === MUSIC_PRESET_ID ? t("music_badge") : scene.preset_id === DAYTIME_PRESET_ID ? t("daytime_badge") : (scene.dynamic ? t("badge_dynamic") : undefined)}
-                                    badgeIcon={scene.preset_id === MUSIC_PRESET_ID ? "mdi:music-note" : scene.preset_id === DAYTIME_PRESET_ID ? "mdi:theme-light-dark" : undefined}
-                                    active={activeIds.has(scene.id)}
-                                />
-                            ))}
-                            <NewTile
-                                small
-                                label={t("new_scene")}
-                                icon={"mdi:plus"}
-                                onClick={() => onNew(g.key === NO_ROOM ? undefined : g.key)}
-                            />
-                        </div>
+                                </div>
                         }
                     </section>
                 ))}

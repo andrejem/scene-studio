@@ -22,6 +22,8 @@ from .const import *
 
 from .dynamic_scenes import DynamicScene, DynamicSceneManager
 from .presets import apply_preset, apply_light_effects
+from .wled import apply_light_presets
+from .cover_rules import GROUPS as COLOR_GROUPS
 from .view import async_setup_view, async_remove_view
 from .util import ensure_list, lights_of_targets, resolve_entity_ids, split_off, turn_off_lights
 from .websocket_api import async_setup_websocket_api
@@ -34,6 +36,8 @@ from .file_utils import RUNTIME_PRESETS
 from .gradient import GradientLights
 from .soft_fade import SoftFade
 from . import room_cycle
+from .spatial import RoomPlans, STEPS_PER_PASS
+import time
 from .data import SceneStudioConfigEntry, SceneStudioData, get_data
 from .file_utils import async_ensure_directories, async_reload_preset_data
 
@@ -51,6 +55,13 @@ LIGHT_BRIGHTNESS = vol.Schema({cv.entity_id: vol.All(vol.Coerce(float), vol.Rang
 
 # Effect per light, e.g. a Nanoleaf or Govee effect from its effect_list; replaces color and brightness
 LIGHT_EFFECTS = vol.Schema({cv.entity_id: cv.string})
+# WLED preset per light (4.0), from the preset select of the WLED device
+LIGHT_PRESETS = vol.Schema({cv.entity_id: cv.string})
+# Room canvas (4.0): colors by the place of the lights on a room plan. "direction" is where a dynamic
+# scene moves the picture to (degrees, 0 = to the right, 90 = down on the plan)
+SPATIAL = vol.Any(None, vol.Schema({
+    vol.Optional("direction", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=359)),
+}))
 
 APPLY_PRESET_SCHEMA = vol.Schema({
     vol.Required(ATTR_SCENE_PRESET_ID): cv.string,
@@ -63,11 +74,13 @@ APPLY_PRESET_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
     vol.Optional(ATTR_BRIGHTEN_DEEP): cv.boolean,
     vol.Optional(ATTR_LIGHTEN_DEEP): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    vol.Optional(ATTR_SPATIAL): SPATIAL,
 })
 
 START_DYNAMIC_SCENE_SCHEMA = vol.Schema({
@@ -85,10 +98,12 @@ START_DYNAMIC_SCENE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
     vol.Optional(ATTR_BRIGHTEN_DEEP): cv.boolean,
     vol.Optional(ATTR_LIGHTEN_DEEP): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    vol.Optional(ATTR_SPATIAL): SPATIAL,
 })
 
 
@@ -103,6 +118,12 @@ STOP_DYNAMIC_SCENE_SCHEMA = vol.Schema({
     vol.Required(ATTR_DYNAMIC_SCENE_ID): cv.string,
 })
 
+COLOR_RULE = vol.Schema({
+    vol.Required("colors"): vol.All(cv.ensure_list, [vol.In(COLOR_GROUPS)]),
+    vol.Exclusive("effect", "show"): cv.string,
+    vol.Exclusive("preset", "show"): cv.string,
+})
+
 MUSIC_SCHEMA = vol.Schema({
     # default: speaker of the room; "any": whichever speaker is playing
     vol.Optional("media_player"): vol.Any(MEDIA_PLAYER_ANY, cv.entity_domain("media_player")),
@@ -114,6 +135,8 @@ MUSIC_SCHEMA = vol.Schema({
     vol.Optional("focus", default=100): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     # lights that show only the main color or only the accent colors of the cover; others get all colors
     vol.Optional("roles", default=dict): {cv.entity_id: vol.In(["main", "accent"])},
+    # effects / WLED presets by cover color (4.0): per light a list of rules, each color group in one rule
+    vol.Optional("color_rules"): {cv.entity_id: [COLOR_RULE]},
 })
 
 # Time of day scene (3.7): the id of another saved scene per phase; "follow" changes the scene by
@@ -144,11 +167,13 @@ SAVE_SCENE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
     vol.Optional(ATTR_BRIGHTEN_DEEP): cv.boolean,
     vol.Optional(ATTR_LIGHTEN_DEEP): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+    vol.Optional(ATTR_SPATIAL): SPATIAL,
     vol.Optional("music"): MUSIC_SCHEMA,
     vol.Optional("daytime"): DAYTIME_SCHEMA,
     vol.Optional("skip_cycle"): cv.boolean,  # (3.13) left out by step_room_scene
@@ -281,6 +306,7 @@ async def async_setup(hass, config):
         await turn_off_lights(hass, off_ids + optional_off, transition)
 
         # Lights with an effect show it instead of the preset (optional lights get the preset as before)
+        light_entity_ids = await apply_light_presets(hass, call.data.get(ATTR_LIGHT_PRESETS), light_entity_ids)
         light_entity_ids = await apply_light_effects(
             hass, call.data.get(ATTR_LIGHT_EFFECTS), light_entity_ids, transition)
 
@@ -297,6 +323,7 @@ async def async_setup(hass, config):
             saturation=call.data.get(ATTR_SATURATION),
             brighten_deep=call.data.get(ATTR_BRIGHTEN_DEEP),
             lighten_deep=call.data.get(ATTR_LIGHTEN_DEEP),
+            spatial=call.data.get(ATTR_SPATIAL),
         )
         d.optional_lights.register(
             optional_ids, light_entity_ids, preset_id, brightness_override,
@@ -304,6 +331,7 @@ async def async_setup(hass, config):
             saturation=call.data.get(ATTR_SATURATION),
             brighten_deep=call.data.get(ATTR_BRIGHTEN_DEEP),
             lighten_deep=call.data.get(ATTR_LIGHTEN_DEEP),
+            spatial=call.data.get(ATTR_SPATIAL),
         )
 
 
@@ -341,6 +369,7 @@ async def async_setup(hass, config):
         optional_on, optional_off = split_off(hass, optional_on, light_brightness)
         await turn_off_lights(hass, off_ids + optional_off, transition)
         # Lights with an effect show it once and leave the dynamic scene
+        light_entity_ids = await apply_light_presets(hass, call.data.get(ATTR_LIGHT_PRESETS), light_entity_ids)
         light_entity_ids = await apply_light_effects(
             hass, call.data.get(ATTR_LIGHT_EFFECTS), light_entity_ids, transition)
 
@@ -356,6 +385,14 @@ async def async_setup(hass, config):
             ATTR_BRIGHTEN_DEEP: call.data.get(ATTR_BRIGHTEN_DEEP),
             ATTR_LIGHTEN_DEEP: call.data.get(ATTR_LIGHTEN_DEEP),
         }
+        if call.data.get(ATTR_SPATIAL) is not None:
+            # the picture moves through the room: once across in STEPS_PER_PASS color changes
+            pace = interval
+            if ATTR_INTERVAL_MIN in call.data or ATTR_INTERVAL_MAX in call.data:
+                pace = (call.data.get(ATTR_INTERVAL_MIN, interval) + call.data.get(ATTR_INTERVAL_MAX, interval)) / 2
+            parameters[ATTR_SPATIAL] = {
+                **call.data[ATTR_SPATIAL], "since": time.monotonic(), "period": max(1, pace) * STEPS_PER_PASS,
+            }
 
         range_attrs = (ATTR_INTERVAL_MIN, ATTR_INTERVAL_MAX, ATTR_TRANSITION_MIN, ATTR_TRANSITION_MAX)
         if any(attr in call.data for attr in range_attrs):
@@ -371,6 +408,7 @@ async def async_setup(hass, config):
             saturation=call.data.get(ATTR_SATURATION),
             brighten_deep=call.data.get(ATTR_BRIGHTEN_DEEP),
             lighten_deep=call.data.get(ATTR_LIGHTEN_DEEP),
+            spatial=parameters.get(ATTR_SPATIAL),
         )
         return result
 
@@ -613,6 +651,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SceneStudioConfigEntry) 
     gradients = GradientLights(hass)
     soft_fade = SoftFade(hass)
     await soft_fade.async_load()
+    room_plans = RoomPlans(hass)
+    await room_plans.async_load()
 
     async def activate(scene, targets, transition):
         return await async_activate_scene(hass, scene, targets, None, transition)
@@ -629,6 +669,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SceneStudioConfigEntry) 
         daytime=daytime,
         soft_fade=soft_fade,
         lamp_modes=room_cycle.LampModes(hass),
+        room_plans=room_plans,
     )
     # stopped in reverse order on unload
     entry.async_on_unload(dynamic_scenes.stop_all)

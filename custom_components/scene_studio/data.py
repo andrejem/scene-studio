@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from .room_cycle import LampModes
     from .saved_scenes import SavedSceneStore
     from .soft_fade import SoftFade
+    from .spatial import RoomPlans
 
 
 @dataclass
@@ -34,6 +35,7 @@ class SceneStudioData:
     daytime: Daytime
     soft_fade: SoftFade
     lamp_modes: LampModes  # (3.13) scene applied last to one lamp only, for step_room_scene
+    room_plans: RoomPlans
     # scene entities by saved scene id (scene.py), to mark a scene as activated
     scene_entities: dict = field(default_factory=dict)
 
