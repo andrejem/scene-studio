@@ -40,6 +40,8 @@ A new cover means new colors. When the music stops, the lights go back to how th
    - **Start by itself when music starts**: *Never*, *Follow* or *Always* (see below).
    - **Also when a light is already on**: only shown for *Follow* and *Always*.
    - **Continue when the lights come back on**: off by default (see *What happens when*).
+   - **Keep the lights on when the music stops**: off by default. Turn it on if the music scene is
+     your normal light: a pause for a phone call then leaves the light on.
    - **Colors from the cover**: which colors count, see *Which colors the lights get*.
 5. **Once** or **Dynamic**, brightness and the lights of the scene work as in any other scene. With
    **Dynamic** the cover colors drift slowly between the lights, which looks best with music.
@@ -142,6 +144,7 @@ music:
 | Speaker *Any speaker that is playing*: music in another room | That cover. If several play, the one that started last |
 | Speaker *Any speaker that is playing*: that speaker stops, another one still plays | The scene follows the other one instead of ending |
 | The music stops or moves to another room | After 30 seconds the lights return to their state before the music scene (also *off*) |
+| … with **Keep the lights on when the music stops** | The lights stay on in their last colors (a dynamic scene stops moving them) and the scene waits. When the music plays again, it goes on with the cover playing then. Another scene, Stop or turning the lights off ends it as usual |
 | You select another scene on these lights – a scene of Scene Studio or a scene of Home Assistant (`scene.turn_on`, `scene.apply`) | The music scene ends, nothing is restored |
 | You stop it: the stop button of the panel, `stop_dynamic_scene`, `stop_dynamic_scenes_for_targets` or `stop_all_dynamic_scenes` | The music scene ends, the lights stay as they are |
 | You dim a light or change its color yourself | The music scene goes on; the next cover sets its colors again |

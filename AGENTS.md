@@ -45,6 +45,8 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     into the runtime preset as `field`. Without `spatial` or without places nothing changes.
   - `wled.py` - WLED presets per light (4.0, `light_presets`): the preset select of a WLED device is found over
     the device of the light (entity registry, never by name); a preset replaces color and brightness like an effect.
+  - music option `keep_on` (4.1, `music_scenes.py`): when the music stops the session stays and waits (`waiting`),
+    the color loop is stopped, the lights are not restored; the next cover starts the lights again.
   - `cover_rules.py` - effects / WLED presets by cover color (4.0, music scenes, `music.color_rules`): ten color
     groups with hysteresis, the cover color each light stands for (main, accent, the colors in turn), matching
     rules. `music_scenes.py` applies them (`_rule_actions`): lights with a matching rule leave the scene meanwhile.

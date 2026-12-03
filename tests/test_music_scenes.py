@@ -780,3 +780,79 @@ async def test_dark_cover_dims_and_the_next_cover_is_bright_again(hass: HomeAssi
     await wait(hass, 6)
     assert [attrs(light)["brightness"] for light in LIGHTS] == full
     assert attrs(LIGHTS[0])["xy_color"] != ms.WHITE
+
+
+# --- keep the lights on when the music stops (4.1, GitHub #31) -----------------------------------
+async def test_keep_on_leaves_the_lights_on_and_goes_on_with_the_music(hass: HomeAssistant, monkeypatch, userdata):
+    fetched = await music_setup(hass, monkeypatch)
+    scene_id = await save(hass, "Living music", LIGHTS, PLAYER, keep_on=True)
+    player(hass, PLAYER, "playing")
+    await hass.services.async_call("scene_studio", "activate_saved_scene", {"id": scene_id}, blocking=True)
+    await hass.async_block_till_done()
+    assert on(hass, "light.a") and on(hass, "light.b")
+    colors = [hass.states.get(l).attributes.get("xy_color") for l in LIGHTS]
+
+    # the music stops (a call): the lights were off before, but they stay on in their colors
+    player(hass, PLAYER, "paused")
+    await wait(hass, 31)
+    await wait(hass, 600)
+    assert scene_id in music(hass).sessions
+    assert music(hass).get_state()[scene_id]["waiting"] is True
+    assert [hass.states.get(l).attributes.get("xy_color") for l in LIGHTS] == colors
+    assert on(hass, "light.a") and on(hass, "light.b")
+
+    # the music plays again: the scene goes on with the cover that plays now
+    player(hass, PLAYER, "playing", album="Album 2")
+    await wait(hass, 6)
+    assert fetched[-1] == key("Album 2")
+    assert music(hass).get_state()[scene_id]["waiting"] is False
+
+    # and it can stop and wait again
+    player(hass, PLAYER, "paused")
+    await wait(hass, 31)
+    assert music(hass).get_state()[scene_id]["waiting"] is True
+
+
+async def test_keep_on_freezes_the_color_loop_and_starts_it_again(hass: HomeAssistant, monkeypatch, userdata):
+    from custom_components.scene_studio.dynamic_scenes import DynamicScene
+
+    monkeypatch.setattr(DynamicScene, "start_loop", lambda self: None)
+    await music_setup(hass, monkeypatch)
+    r = await hass.services.async_call("scene_studio", "save_scene", {
+        "name": "Living music", "preset_id": MUSIC, "targets": {"entity_id": LIGHTS}, "dynamic": True, "interval": 60,
+        "music": {"media_player": PLAYER, "keep_on": True},
+    }, blocking=True, return_response=True)
+    scene_id = r["scene"]["id"]
+    player(hass, PLAYER, "playing")
+    await hass.services.async_call("scene_studio", "activate_saved_scene", {"id": scene_id}, blocking=True)
+    await hass.async_block_till_done()
+    assert len(music(hass).manager.get_all()) == 1
+
+    player(hass, PLAYER, "paused")
+    await wait(hass, 31)
+    # no music: the colors do not move on, the scene waits
+    assert music(hass).manager.get_all() == []
+    assert scene_id in music(hass).sessions
+
+    player(hass, PLAYER, "playing")   # the same album again
+    await wait(hass, 6)
+    assert len(music(hass).manager.get_all()) == 1
+
+
+async def test_keep_on_lights_off_or_stop_still_end_the_scene(hass: HomeAssistant, monkeypatch, userdata):
+    await music_setup(hass, monkeypatch)
+    scene_id = await save(hass, "Living music", LIGHTS, PLAYER, keep_on=True)
+    player(hass, PLAYER, "playing")
+    await hass.services.async_call("scene_studio", "activate_saved_scene", {"id": scene_id}, blocking=True)
+    await hass.async_block_till_done()
+    player(hass, PLAYER, "paused")
+    await wait(hass, 31)
+    assert music(hass).get_state()[scene_id]["waiting"] is True
+
+    # all lights turned off while it waits: the music scene is over, music later starts nothing
+    await hass.services.async_call("light", "turn_off", {"entity_id": LIGHTS}, blocking=True)
+    await hass.async_block_till_done()
+    assert scene_id not in music(hass).sessions
+    player(hass, PLAYER, "playing", album="Album 2")
+    await wait(hass, 6)
+    assert not on(hass, "light.a")
