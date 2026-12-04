@@ -131,6 +131,8 @@ MUSIC_SCHEMA = vol.Schema({
     vol.Optional("when_on", default=False): cv.boolean,
     # lights off and on again within 30 minutes while the music plays: continue the music scene
     vol.Optional("resume", default=False): cv.boolean,
+    # (4.1) the lights stay on in their last colors when the music stops, the scene waits for the music
+    vol.Optional("keep_on", default=False): cv.boolean,
     # which colors of the cover count (3.6): 100 = the most vivid ones (as before), 0 = the largest areas
     vol.Optional("focus", default=100): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
     # lights that show only the main color or only the accent colors of the cover; others get all colors

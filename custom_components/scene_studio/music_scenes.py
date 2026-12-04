@@ -224,6 +224,8 @@ class MusicSession:
     unsub_lights: object | None = field(default=None, repr=False)
     # effects by cover color (4.0): what each light with a matching rule shows right now, the color
     # group it had with the last cover, and its effect from before the first rule
+    # option "keep_on" (4.1): the music stopped, the lights stay as they are until it plays again
+    waiting: bool = False
     fx: dict = field(default_factory=dict)
     groups: dict = field(default_factory=dict)
     fx_before: dict = field(default_factory=dict)
@@ -407,6 +409,7 @@ class MusicScenes:
                 "album": s.album,
                 "colors": RUNTIME_PRESETS.get(runtime_preset_id(scene_id), {}).get("lights", []),
                 "stopping": s.stop_timer is not None,
+                "waiting": s.waiting,
                 # effects by cover color (4.0): the color group per light with rules, and what it shows
                 "groups": dict(s.groups),
                 "effects": {entity_id: action.get("preset") or action.get("effect") for entity_id, action in s.fx.items()},
@@ -806,6 +809,14 @@ class MusicScenes:
         preset_id = runtime_preset_id(scene_id)
         if new_cover:
             colors = await self._colors_from_cover(scene_id, state)
+            if session.waiting:
+                # the music is back (option "keep_on"): go on like a fresh start, with the colors
+                # from before if this cover cannot be read
+                colors = colors or self._colors.get(scene_id, (None, None))[1]
+                session.waiting = False
+                if colors:
+                    await self._start_lights(scene, session, colors)
+                    return
             if colors and not session.applied:
                 await self._start_lights(scene, session, colors)
                 return
@@ -861,6 +872,14 @@ class MusicScenes:
                 session.album = session.track = None
                 self._schedule_cover(scene)
                 return
+        if scene is not None and (scene.get(ATTR_MUSIC) or {}).get("keep_on", False) and session.applied:
+            # option "keep_on" (4.1): the lights stay on in their last colors (a color loop stops
+            # moving them) and the scene waits for the music to come back
+            _LOGGER.debug("Music scene %s waits, the music stopped", scene_id)
+            self._stop_loop(scene_id)
+            session.waiting = True
+            session.album = session.track = None
+            return
         self.hass.async_create_task(self.async_end(scene_id, restore=True))
 
     async def async_end(self, scene_id: str, restore: bool = True):

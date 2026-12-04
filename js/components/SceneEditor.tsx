@@ -346,6 +346,7 @@ export const SceneEditor: React.FunctionComponent<{
                 auto_start: music.auto_start ?? "never",
                 when_on: music.auto_start !== "never" && !!music.when_on,
                 resume: !!music.resume,
+                keep_on: !!music.keep_on,
                 focus: music.focus ?? 100
             };
             // roles only for lights that are (still) part of the scene
@@ -658,8 +659,14 @@ export const SceneEditor: React.FunctionComponent<{
                                             onChange={(v) => setMusic({...music, resume: v})}
                                             className={"scene-music-resume"}
                                         />
+                                        <SwitchRow
+                                            label={t("music_keep_on")}
+                                            sub={t(music.keep_on ? "music_keep_on_help" : "music_end_help")}
+                                            value={!!music.keep_on}
+                                            onChange={(v) => setMusic({...music, keep_on: v})}
+                                            className={"scene-music-keep-on"}
+                                        />
                                         <FocusField t={t} value={music.focus ?? 100} onChange={(v) => setMusic({...music, focus: v})}/>
-                                        <div className={"sp-secondary sp-small"}>{t("music_end_help")}</div>
                                     </Section>
                                 }
 
