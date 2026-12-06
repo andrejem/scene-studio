@@ -62,6 +62,11 @@ members get the same color, and in a dynamic scene the group changes as a whole.
 fixtures that consist of several lights, e.g. two strips left and right of a TV. In the editor,
 groups whose lights are all part of the scene are offered under **Light groups**.
 
+HA Group helpers publish their members as `entity_id`; Zigbee2MQTT groups publish
+`group_entities`. Scene Studio resolves both to their member lights by default, so a preset on a
+Zigbee2MQTT group spreads across its members. Add the group to `keep_groups` to control it as one
+light.
+
 ## Gradient lamps
 
 Lamps that show several colors at once – Philips Hue gradient lamps like **Signe**, **Play

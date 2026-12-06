@@ -5,6 +5,8 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, label_registry as lr
 
+from custom_components.scene_studio.util import light_percent_for
+
 from .test_custom_presets import setup, userdata  # noqa: F401  (fixture and helper)
 
 PRESET = "940fd864-51e1-4761-95d3-75d4d68835ea"  # Arctic aurora
@@ -42,6 +44,9 @@ async def _home(hass, monkeypatch):
                 entities.async_update_entity(entity.entity_id, labels={night.label_id})
             hass.states.async_set(entity.entity_id, "on", attrs)
     hass.states.async_set("light.ceilings", "on", {**attrs, "entity_id": ["light.office_ceiling", "light.hallway_ceiling"]})
+    # Zigbee2MQTT publishes group members as group_entities, not entity_id.
+    hass.states.async_set("light.z2m_ceilings", "on", {
+        **attrs, "group_entities": ["light.office_ceiling", "light.hallway_ceiling"]})
     await setup(hass, monkeypatch)
     return calls, areas, devices, night
 
@@ -96,6 +101,42 @@ async def test_a_saved_scene_with_an_exclude_block(hass: HomeAssistant, monkeypa
     await hass.services.async_call("scene", "turn_on", {"entity_id": "scene.evening"}, blocking=True)
     await hass.async_block_till_done()
     assert sorted(c["entity_id"] for c in calls) == ["light.hallway_lamp", "light.office_lamp"], saved
+
+
+async def test_z2m_group_entities_expand(hass: HomeAssistant, monkeypatch, userdata):
+    calls, _areas, _devices, _night = await _home(hass, monkeypatch)
+
+    assert await _lit(hass, calls, {"entity_id": "light.z2m_ceilings"}) == [
+        "light.hallway_ceiling", "light.office_ceiling"]
+
+    assert await _lit(
+        hass, calls,
+        {"entity_id": ["light.office_lamp", "light.z2m_ceilings"]},
+        exclude=["light.z2m_ceilings"],
+    ) == ["light.office_lamp"]
+
+    assert await _lit(
+        hass, calls, {"entity_id": "light.z2m_ceilings"},
+        keep_groups=["light.z2m_ceilings"],
+    ) == ["light.z2m_ceilings"]
+
+
+async def test_z2m_group_entities_from_an_area(hass: HomeAssistant, monkeypatch, userdata):
+    calls, areas, _devices, _night = await _home(hass, monkeypatch)
+    area = areas.async_create("z2m")
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create("light", "test", "z2m_area_group", suggested_object_id="z2m_area_group")
+    hass.states.async_set(entry.entity_id, "on", dict(hass.states.get("light.z2m_ceilings").attributes))
+    registry.async_update_entity(entry.entity_id, area_id=area.id)
+
+    assert await _lit(hass, calls, {"area_id": area.id}) == [
+        "light.hallway_ceiling", "light.office_ceiling"]
+
+
+async def test_z2m_group_member_brightness(hass: HomeAssistant, monkeypatch, userdata):
+    await _home(hass, monkeypatch)
+    assert light_percent_for(hass, "light.z2m_ceilings", {"light.office_ceiling": 40}) == 40
+
 
 async def test_hidden_and_disabled_entities_are_not_implicitly_targeted(hass: HomeAssistant, monkeypatch, userdata):
     calls, areas, devices, _night = await _home(hass, monkeypatch)
