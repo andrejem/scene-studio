@@ -43,6 +43,9 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     light the preset color that belongs to the picture at its place. `apply_preset(spatial=...)` uses it;
     dynamic scenes add `since` and `period` so the picture moves (`shift_of`). Music scenes put the cover
     into the runtime preset as `field`. Without `spatial` or without places nothing changes.
+  - groups (`util.py`, `member_entity_ids`): Home Assistant group helpers list their members as `entity_id`,
+    Zigbee2MQTT groups as `group_entities` (4.2). Both are resolved to their members; `keep_groups` controls a
+    group as one light. The scene editor offers both kinds under *Light groups*.
   - `wled.py` - WLED presets per light (4.0, `light_presets`): the preset select of a WLED device is found over
     the device of the light (entity registry, never by name); a preset replaces color and brightness like an effect.
   - music option `keep_on` (4.1, `music_scenes.py`): when the music stops the session stays and waits (`waiting`),

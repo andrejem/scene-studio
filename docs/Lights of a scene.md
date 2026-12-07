@@ -64,8 +64,9 @@ groups whose lights are all part of the scene are offered under **Light groups**
 
 HA Group helpers publish their members as `entity_id`; Zigbee2MQTT groups publish
 `group_entities`. Scene Studio resolves both to their member lights by default, so a preset on a
-Zigbee2MQTT group spreads across its members. Add the group to `keep_groups` to control it as one
-light.
+Zigbee2MQTT group spreads across its members. To control it as one light – one command to the
+group, one color – turn on **As one light** for the group under **Light groups** in the editor, or
+add it to `keep_groups` in a service call.
 
 ## Gradient lamps
 
