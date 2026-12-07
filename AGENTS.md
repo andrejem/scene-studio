@@ -14,6 +14,9 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
 - `custom_components/scene_studio/` - the integration (Python, no external requirements)
   - `__init__.py` - service registration and schemas
   - `dynamic_scenes.py` - dynamic scene engine (endless loops applying shuffled presets)
+    (4.2) a dynamic scene started from a saved scene has `saved_scene_id` in its parameters (set in
+    `async_activate_scene` through a context variable); the panel uses it for the running strip and the active tile,
+    and falls back to preset and room only without it.
   - `saved_scenes.py` - persistent saved scenes (HA storage) and mapping to service calls
   - `custom_presets.py` - presets created in the panel and overrides of built-in presets, stored in
     `userdata/custom/presets.json` and `userdata/custom/assets/user/`
