@@ -170,7 +170,8 @@ export const SceneEditor: React.FunctionComponent<{
         const inScene = new Set(sceneLights.map(l => l.entity_id));
         return Object.values<any>(hass?.states ?? {})
             .filter((st: any) => {
-                const members = st?.attributes?.entity_id;
+                // Home Assistant groups list their members as entity_id, Zigbee2MQTT groups as group_entities
+                const members = st?.attributes?.entity_id ?? st?.attributes?.group_entities;
                 return st.entity_id.startsWith("light.") && Array.isArray(members) && members.length > 1 &&
                     !keepGroups.includes(st.entity_id) &&
                     members.every((m: string) => inScene.has(m));

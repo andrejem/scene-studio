@@ -16,6 +16,20 @@ def ensure_list(data):
     return data
 
 
+def member_entity_ids(entity):
+    """Member entity IDs of a group light.
+
+    HA Group helpers publish their members as ``entity_id``; Zigbee2MQTT groups
+    publish ``group_entities`` with an mqtt config entry. ``keep_groups`` still
+    decides whether a group is controlled as one light.
+    """
+    if entity is None:
+        return []
+    return ensure_list(
+        entity.attributes.get("entity_id") or entity.attributes.get("group_entities")
+    )
+
+
 def _is_implicitly_targetable(entity):
     """Return whether an entity discovered through an area/device/label may be targeted.
 
@@ -97,10 +111,17 @@ def resolve_entity_ids(hass, entity_id, depth=0):
         return resolved_ids
 
     if entity := hass.states.get(entity_id):
-        nested_entity_ids = entity.attributes.get("entity_id", [])
+        nested_entity_ids = member_entity_ids(entity)
 
         if not nested_entity_ids: # It's just a plain old light
             resolved_ids.append(entity_id)
+
+        elif entity.attributes.get("group_entities") and not entity.attributes.get("entity_id"):
+            # Zigbee2MQTT groups publish their members as group_entities and use an mqtt
+            # config entry, not the group domain. Their membership is explicit, so expand
+            # them like an HA group. keep_groups still re-collapses them in filter_targets().
+            for nested_entity_id in nested_entity_ids:
+                resolved_ids.extend(resolve_entity_ids(hass, nested_entity_id, depth + 1))
 
         else: # It's a group possibly pretending to be a light
             conf_entry = get_config_entry(hass, entity_id)
@@ -217,7 +238,7 @@ def light_percent_for(hass, entity_id, light_brightness):
                 break
     if percent is None:
         state = hass.states.get(entity_id)
-        for member in (state.attributes.get("entity_id", []) if state else []):
+        for member in member_entity_ids(state):
             if member in light_brightness:
                 percent = light_brightness[member]
                 break

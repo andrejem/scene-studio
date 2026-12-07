@@ -47,7 +47,7 @@ from .presets import apply_preset
 from .saved_scenes import build_service_call
 from .cover_rules import group_of, lamp_colors, match
 from .wled import apply_light_presets, is_wled
-from .util import ensure_list, lights_of_targets, resolve_entity_ids
+from .util import ensure_list, lights_of_targets, member_entity_ids, resolve_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -953,8 +953,7 @@ class MusicScenes:
                 if entry is not None and entry.platform == DOMAIN:
                     continue  # our own scenes release the lights themselves when they start
                 state = self.hass.states.get(scene_entity)
-                members = state.attributes.get("entity_id") if state else None
-                lights.extend([members] if isinstance(members, str) else list(members or []))
+                lights.extend(member_entity_ids(state))
         if lights:
             self.release_lights(lights)
             if self.also_release:
