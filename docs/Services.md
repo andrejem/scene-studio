@@ -61,7 +61,8 @@ Starts a loop that applies the preset with smart shuffled colors again and again
 All three also end a [music scene](Music%20scenes.md) on these lights; the lights stay as they are.
 
 `get_dynamic_scenes` returns the running dynamic scenes (also as websocket command
-`scene_studio/get_dynamic_scenes`).
+`scene_studio/get_dynamic_scenes`) Each has its `parameters`; a dynamic scene started
+from a saved scene also carries `saved_scene_id`.
 
 ## Saved scenes
 

@@ -12,6 +12,7 @@
 # The integration can be reloaded: everything that runs lives in entry.runtime_data (data.py).
 # activate_saved_scene marks the scene entity as activated (active tile).
 
+import contextvars
 import voluptuous as vol
 import homeassistant.helpers.config_validation as cv
 import logging
@@ -232,6 +233,12 @@ def _detach_from_dynamic_scenes(hass, light_entity_ids):
                 scene.remove_light(entity_id)
 
 
+# (4.2) the saved scene a dynamic scene is started from, so the panel can show which scene runs even
+# when several scenes of a room use the same preset (GitHub #35)
+_STARTED_FROM = contextvars.ContextVar("scene_studio_started_from", default=None)
+ATTR_SAVED_SCENE_ID = "saved_scene_id"
+
+
 def _lights_of(hass, targets, exclude=None):
     return lights_of_targets(hass, targets, exclude)
 
@@ -270,7 +277,11 @@ async def async_activate_scene(hass, scene, override=None, dynamic=None, transit
                 DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS,
                 {ATTR_TARGETS: service_data[ATTR_TARGETS]}, blocking=True,
             )
-    await hass.services.async_call(DOMAIN, service, service_data, blocking=True)
+    token = _STARTED_FROM.set(None if override else scene_id)
+    try:
+        await hass.services.async_call(DOMAIN, service, service_data, blocking=True)
+    finally:
+        _STARTED_FROM.reset(token)
     return lights
 
 
@@ -387,6 +398,8 @@ async def async_setup(hass, config):
             ATTR_BRIGHTEN_DEEP: call.data.get(ATTR_BRIGHTEN_DEEP),
             ATTR_LIGHTEN_DEEP: call.data.get(ATTR_LIGHTEN_DEEP),
         }
+        if _STARTED_FROM.get():
+            parameters[ATTR_SAVED_SCENE_ID] = _STARTED_FROM.get()
         if call.data.get(ATTR_SPATIAL) is not None:
             # the picture moves through the room: once across in STEPS_PER_PASS color changes
             pace = interval

@@ -146,10 +146,14 @@ export const ScenesPage: React.FunctionComponent<{
     const activeIds = useMemo(() => {
         const ids = new Set<string>();
         groups.forEach(g => {
-            const runningHere = g.scenes.find(({scene}) => scene.dynamic && running.some(r =>
-                (r.parameters?.preset_id === scene.preset_id || r.parameters?.preset_id === "music_" + scene.id) &&
-                (r.parameters?.light_entity_ids ?? []).some((e: string) => (entityAreaId(hass, e) ?? NO_ROOM) === g.key)
-            ));
+            const inRoom = (r: RunningScene) =>
+                (r.parameters?.light_entity_ids ?? []).some((e: string) => (entityAreaId(hass, e) ?? NO_ROOM) === g.key);
+            // the scene a running dynamic scene was started from (4.2); without it (started by a service
+            // call) the first dynamic scene of the room with the same preset
+            const runningHere = g.scenes.find(({scene}) => running.some(r => r.parameters?.saved_scene_id === scene.id && inRoom(r))) ??
+                g.scenes.find(({scene}) => scene.dynamic && running.some(r => !r.parameters?.saved_scene_id &&
+                    (r.parameters?.preset_id === scene.preset_id || r.parameters?.preset_id === "music_" + scene.id) && inRoom(r)
+                ));
             if (runningHere) {
                 ids.add(runningHere.scene.id);
                 return;

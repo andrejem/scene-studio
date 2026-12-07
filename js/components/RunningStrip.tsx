@@ -38,7 +38,8 @@ export const RunningStrip: React.FunctionComponent<{
                     (params.light_entity_ids ?? []).map((e: string) => entityAreaId(hass, e)).filter((a: any) => !!a)
                 )) as Array<string>;
                 const rooms = areaIds.map(a => areaName(hass, a));
-                const saved = musicScene ?? savedScenes.find(s =>
+                // the scene it was started from (4.2), else the first dynamic scene with this preset in the room
+                const saved = musicScene ?? savedScenes.find(s => s.id === params.saved_scene_id) ?? savedScenes.find(s =>
                     s.dynamic && s.preset_id === params.preset_id &&
                     (areaIds.length === 0 || areaIds.includes(sceneAreaId(hass, s) ?? ""))
                 );
