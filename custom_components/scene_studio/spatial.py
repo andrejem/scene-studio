@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import color as color_util
 
+from .util import pixels_of
 from .const import DOMAIN
 from .util import resolve_entity_ids
 
@@ -163,7 +164,7 @@ def _field_from_image(source) -> list | None:
         image.thumbnail((FIELD_SIDE * 4, FIELD_SIDE * 4))
         image = image.filter(ImageFilter.GaussianBlur(4))
         width, height = max(1, round(image.width / 4)), max(1, round(image.height / 4))
-        pixels = list(image.resize((width, height)).getdata())
+        pixels = pixels_of(image.resize((width, height)))
     except Exception as err:  # noqa: BLE001 - without picture the colors run from left to right
         _LOGGER.debug("Picture for the room canvas cannot be read: %s", err)
         return None

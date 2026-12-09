@@ -59,6 +59,12 @@ async def _lit(hass, calls, targets, **extra):
     return sorted(c["entity_id"] for c in calls)
 
 
+def _device(hass, entity_id):
+    """The device of a test light (through the entity registry: device identifiers are no longer unique
+    across config entries, so Home Assistant deprecated looking a device up by them)."""
+    return dr.async_get(hass).async_get(er.async_get(hass).async_get(entity_id).device_id)
+
+
 async def test_the_exclude_block_leaves_lights_out(hass: HomeAssistant, monkeypatch, userdata, hass_ws_client):
     calls, areas, devices, night = await _home(hass, monkeypatch)
     office, hallway = areas.async_get_area_by_name("office").id, areas.async_get_area_by_name("hallway").id
@@ -70,7 +76,7 @@ async def test_the_exclude_block_leaves_lights_out(hass: HomeAssistant, monkeypa
     assert await _lit(hass, calls, {"area_id": both, "exclude": {"entity_id": ["light.office_ceiling", "light.hallway_ceiling"]}}) \
         == ["light.hallway_lamp", "light.office_lamp"]
     assert await _lit(hass, calls, {"area_id": both, "exclude": {"area_id": hallway}}) == ["light.office_ceiling", "light.office_lamp"]
-    device = devices.async_get_device(identifiers={("test", "office_lamp")})
+    device = _device(hass, "light.office_lamp")
     assert await _lit(hass, calls, {"area_id": both, "exclude": {"device_id": [device.id]}}) \
         == ["light.hallway_ceiling", "light.hallway_lamp", "light.office_ceiling"]
     assert await _lit(hass, calls, {"area_id": both, "exclude": {"label_id": night.label_id}}) \
@@ -142,7 +148,7 @@ async def test_hidden_and_disabled_entities_are_not_implicitly_targeted(hass: Ho
     calls, areas, devices, _night = await _home(hass, monkeypatch)
     registry = er.async_get(hass)
     office = areas.async_get_area_by_name("office").id
-    device = devices.async_get_device(identifiers={("test", "office_lamp")})
+    device = _device(hass, "light.office_lamp")
 
     registry.async_update_entity("light.office_lamp", hidden_by=er.RegistryEntryHider.USER)
     registry.async_update_entity("light.office_ceiling", disabled_by=er.RegistryEntryDisabler.USER)

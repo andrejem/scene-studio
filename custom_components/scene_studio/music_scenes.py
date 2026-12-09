@@ -27,6 +27,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.network import get_url
 from homeassistant.util import color as color_util
 
+from .util import pixels_of
 from .spatial import field_from_bytes
 from .const import (
     ATTR_EXCLUDE,
@@ -102,7 +103,7 @@ def _cover_hsv(data: bytes, max_colors: int, focus: int) -> tuple[list[tuple[flo
     min_sat = 0.06 + 0.19 * f  # 0.25 for vivid: black, white, grey are nothing a lamp can show nicely
     image = Image.open(io.BytesIO(data)).convert("RGB")
     image.thumbnail((96, 96))
-    pixels = list(image.getdata())
+    pixels = pixels_of(image)
     bins = 24
     weight = [0.0] * bins
     hue_x = [0.0] * bins

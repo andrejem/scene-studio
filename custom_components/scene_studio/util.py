@@ -275,3 +275,10 @@ async def turn_off_lights(hass, light_entity_ids, transition):
         {"entity_id": list(light_entity_ids), "transition": transition},
         blocking=False,
     )
+
+
+def pixels_of(image):
+    """The pixels of a Pillow image as a list. Pillow 12.1 renamed getdata() to get_flattened_data()
+    (getdata goes away with Pillow 14); the old name stays for the Pillow of older Home Assistant versions."""
+    flat = getattr(image, "get_flattened_data", None)
+    return list(flat() if flat is not None else image.getdata())
