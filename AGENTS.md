@@ -183,9 +183,17 @@ Automated tests (websocket commands, presets created in the panel, import from S
 with `pytest-homeassistant-custom-component` (Python 3.13):
 
 ```
-pip install pytest-homeassistant-custom-component==0.13.316
+pip install -r requirements_test.txt
 pytest
+npx tsc --noEmit -p .
+npx eslint js --ext .ts,.tsx
 ```
+
+GitHub runs the same on every push and pull request (`.github/workflows/tests.yml`: Python tests,
+frontend types, lint and build). Once a week `.github/workflows/tests-latest-ha.yml` runs the tests
+against the newest Home Assistant release and beta; when it fails, a Home Assistant change affects
+Scene Studio – fix it before users update. When raising the pinned version in `requirements_test.txt`,
+keep the Python version in `tests.yml` in line with what that version needs.
 
 Everything else is tested in Home Assistant:
 

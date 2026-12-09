@@ -1,0 +1,4 @@
+# Test dependencies (CI and local): pytest plugin for custom integrations, it pins the Home Assistant
+# version the tests run against. The weekly workflow "Tests with the latest Home Assistant" installs
+# the newest release instead.
+pytest-homeassistant-custom-component==0.13.316
