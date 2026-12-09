@@ -16,6 +16,7 @@ each room on your dashboard with the room card.
   <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=andrejem&repository=scene-studio&category=integration"><img src="https://img.shields.io/badge/Marketplace-Scene%20Studio-41BDF5.svg" alt="In the Home Assistant Marketplace"></a>
   <a href="https://github.com/andrejem/scene-studio/releases"><img src="https://img.shields.io/github/v/release/andrejem/scene-studio?label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.7%2B-41BDF5.svg" alt="Home Assistant 2026.7+">
+  <a href="https://github.com/andrejem/scene-studio/actions/workflows/tests.yml"><img src="https://github.com/andrejem/scene-studio/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <a href="https://github.com/andrejem/scene-studio/blob/main/LICENSE"><img src="https://img.shields.io/github/license/andrejem/scene-studio" alt="License"></a>
 </p>
 

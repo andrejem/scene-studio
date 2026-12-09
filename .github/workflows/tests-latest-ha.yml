@@ -1,0 +1,42 @@
+name: Tests with the latest Home Assistant
+
+# Runs the tests against the newest Home Assistant release and the current beta once a week, so a
+# change in Home Assistant that breaks Scene Studio shows up before users update.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+
+jobs:
+  python:
+    name: Python tests (${{ matrix.channel }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [release, beta]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Python version the newest Home Assistant needs
+        id: python
+        run: |
+          flags=""
+          if [ "${{ matrix.channel }}" = "beta" ]; then flags="--pre"; fi
+          echo "flags=$flags" >> "$GITHUB_OUTPUT"
+          url=https://pypi.org/pypi/pytest-homeassistant-custom-component/json
+          if [ -n "$flags" ]; then
+            version=$(curl -fsSL "$url" | jq -r '.releases | keys[]' | sort -V | tail -1)
+            url=https://pypi.org/pypi/pytest-homeassistant-custom-component/$version/json
+          fi
+          python=$(curl -fsSL "$url" | jq -r '.info.requires_python' | grep -oE '[0-9]+\.[0-9]+' | head -1)
+          echo "version=${python:-3.13}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ steps.python.outputs.version }}
+      - name: Install the newest Home Assistant
+        run: |
+          pip install ${{ steps.python.outputs.flags }} --upgrade pytest-homeassistant-custom-component
+          pip show homeassistant | grep -E '^Version'
+      - name: Run tests
+        run: python -m pytest tests -q
