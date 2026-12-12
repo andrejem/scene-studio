@@ -2,10 +2,12 @@
 # gradient lamps get the preset colors as gradient (gradient.py), main and accent lights of music
 # scenes take their colors from their own part of the preset (roles, pools), soft fade (3.8) for
 # lights that jump to a new color instead of fading (soft_fade.py), options for deep colors (3.9, deep_color).
+# Modified by bxjrke (2026): explicit power actions for on/off-only lights.
 
 import voluptuous as vol
 import asyncio
 import logging
+from homeassistant.components.light import ATTR_SUPPORTED_COLOR_MODES, ColorMode
 from .file_utils import PRESET_DATA, RUNTIME_PRESETS
 from .color_management import *
 from .color_temperature import find_closest_ct_match
@@ -15,6 +17,32 @@ from .gradient import gradient_colors
 from .data import find_data
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def is_onoff_light(state):
+    """Whether a light advertises on/off as its only supported color mode."""
+    modes = state.attributes.get(ATTR_SUPPORTED_COLOR_MODES) if state else None
+    return bool(modes) and set(modes) == {ColorMode.ONOFF}
+
+
+async def apply_light_power(hass, light_power, light_entity_ids):
+    """Apply explicit on/off actions once and return the lights still to process."""
+    if not light_power:
+        return light_entity_ids
+    remaining = []
+    actions = {"on": [], "off": []}
+    for entity_id in light_entity_ids:
+        action = light_power.get(entity_id)
+        if action and is_onoff_light(hass.states.get(entity_id)):
+            actions[action].append(entity_id)
+        else:
+            remaining.append(entity_id)
+    for action, entity_ids in actions.items():
+        if entity_ids:
+            await hass.services.async_call(
+                "light", f"turn_{action}", {"entity_id": entity_ids}, blocking=False,
+            )
+    return remaining
 
 
 def _role_for(hass, entity_id, roles):
@@ -125,7 +153,7 @@ async def apply_preset(
         else:
             next_color = get_next_color(index, preset_colors)
 
-        supported_color_modes = hass_state.attributes.get("supported_color_modes", "")
+        supported_color_modes = hass_state.attributes.get(ATTR_SUPPORTED_COLOR_MODES) or ()
         # rgbww (e.g. WiZ): without it such lights only got a white tone instead of the color
         color_support = any(mode in supported_color_modes for mode in ["xy", "hs", "rgb", "rgbw", "rgbww"])
         temp_support = "color_temp" in supported_color_modes

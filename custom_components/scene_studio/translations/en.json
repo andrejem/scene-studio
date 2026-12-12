@@ -52,6 +52,10 @@
           "name": "Optional lights",
           "description": "Optional. Lights that take part only if they are on when the scene starts. If one is turned on later while the scene is active, it joins the scene."
         },
+        "light_power": {
+          "name": "Power per light",
+          "description": "Optional. Set on/off-only lights at scene start. Enter on or off for each light you want to switch."
+        },
         "light_brightness": {
           "name": "Brightness per light",
           "description": "Optional. Brightness in percent (0-100) for single lights, e.g. light.led_strip: 20. Overrides the scene brightness for these lights; 0 turns the light off when the scene starts. A value for a group also applies to its lights."
@@ -141,6 +145,10 @@
         "optional": {
           "name": "Optional lights",
           "description": "Optional. Lights that take part only if they are on when the scene starts. If one is turned on later while the scene is active, it joins the scene."
+        },
+        "light_power": {
+          "name": "Power per light",
+          "description": "Optional. Set on/off-only lights at scene start. Enter on or off for each light you want to switch."
         },
         "light_brightness": {
           "name": "Brightness per light",
@@ -271,6 +279,10 @@
         "optional": {
           "name": "Optional lights",
           "description": "Optional. Lights that take part only if they are on when the scene starts. If one is turned on later while the scene is active, it joins the scene."
+        },
+        "light_power": {
+          "name": "Power per light",
+          "description": "Optional. Set on/off-only lights at scene start. Enter on or off for each light you want to switch."
         },
         "light_brightness": {
           "name": "Brightness per light",

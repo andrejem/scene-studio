@@ -14,11 +14,24 @@ Tap a light to open its own mask:
 | In the mask of a light | Field | Effect |
 |---|---|---|
 | **Scene color** / **Effect** / **WLED preset** / **Off** | `light_effects`, `light_presets`, `light_brightness: 0` | What the light shows: the colors of the scene, one of its [own effects](#effects-of-a-light), a [preset of its WLED device](#wled-presets), or nothing (off when the scene starts). *Effect* and *WLED preset* only appear for lights that have them |
+| **Leave unchanged** / **Turn on** / **Turn off** | `light_power` | [Switching at scene start](#plugs-and-onoff-lights) for each on/off-only light |
 | **Own brightness** | `light_brightness` | Own brightness for this light, e.g. 5 % for a long LED strip. *as the scene* = scene brightness |
 | **Optional** | `optional` | Takes part only if the light is on when the scene starts, joins later when it is turned on |
 | **Don't control** | `exclude` | The scene does not touch this light: it is neither turned on nor off nor changed. The light stays in the list as *not controlled* |
 | **As one light** | `keep_groups` | All lights of a light group get the same color. Turn the switch off to control them light by light again |
 | **Role with music** | `music.roles` | Only in music scenes: **Main** shows only the main color, **Accent** only the accent colors of the album cover. See [Music scenes](Music%20scenes.md#main-and-accent-lights) |
+
+## Plugs and on/off lights
+
+Open **Light details** and select a plug that appears as an on/off-only `light.*` entity in
+Home Assistant. Choose **Leave unchanged** (the default), **Turn on** or **Turn off** for
+that plug. The action runs once when the scene starts, including when you try it from the
+editor. In a dynamic scene, you can switch the plug by hand after the scene has started.
+
+The `light_power` field maps individual lights to `"on"` or `"off"`. It applies to targeted
+on/off-only lights in the scene. To set individual actions for members of a group, expand
+the group into its lights. Existing scenes with 0 % brightness for an on/off light still
+turn it off at the start.
 
 ## Brightness per light, 0 % = off
 

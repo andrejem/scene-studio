@@ -29,6 +29,7 @@ Applies a preset once.
 | `keep_groups` | | Light groups controlled as one light |
 | `optional` | | Lights that take part only if they are on |
 | `light_brightness` | | Brightness in percent per light, e.g. `{light.strip: 20}`; 0 = off at the start |
+| `light_power` | | Per-light action at the start for on/off-only lights, e.g. `{light.plug: "on"}`. Use `"on"` or `"off"`. Omit a light to leave its state unchanged. [Details](Lights%20of%20a%20scene.md#plugs-and-onoff-lights) |
 | `light_effects` | | Effect per light, e.g. `{light.nanoleaf: Moonlight}`: the effect replaces color and brightness ([details](Lights%20of%20a%20scene.md#effects-of-a-light)) |
 | `light_presets` | | WLED preset per light, e.g. `{light.wled_strip: Fireplace}`: the preset of the WLED device replaces color and brightness ([details](Lights%20of%20a%20scene.md#wled-presets)) |
 | `gradient` | | Default `true`: gradient lamps in Zigbee2MQTT show all colors of the preset ([details](Lights%20of%20a%20scene.md#gradient-lamps)); `false` = one color |
@@ -48,7 +49,7 @@ Starts a loop that applies the preset with smart shuffled colors again and again
 | `transition` | | Transition of a color change in seconds |
 | `interval_min`, `interval_max` | | Per-light timing: every light waits a random time in this range ([details](Per-light%20timing.md)) |
 | `transition_min`, `transition_max` | | Per-light timing: random transition in this range |
-| `exclude`, `keep_groups`, `optional`, `light_brightness`, `light_effects`, `light_presets`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep`, `spatial` | | as for `apply_preset` (effects and WLED presets are set once at the start) |
+| `exclude`, `keep_groups`, `optional`, `light_brightness`, `light_power`, `light_effects`, `light_presets`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep`, `spatial` | | as for `apply_preset`. Power actions, effects and WLED presets are set once at the start. |
 
 ### `stop_dynamic_scene`, `stop_dynamic_scenes_for_targets`, `stop_all_dynamic_scenes`
 
