@@ -4,12 +4,14 @@
 # import from Scene Presets, active music scenes (get_music_scenes), gradient lamps in resolve_targets;
 # default brightness of built-in presets (set_preset_image bri), presets made from colors (generated),
 # hiding built-in presets (set_preset_hidden), order of saved scenes (set_scene_order)
+# Modified by bxjrke (2026): expose on/off-only light capability to the scene editor.
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
 import homeassistant.helpers.config_validation as cv
 
 from .optional_lights import split_optional
+from .presets import is_onoff_light
 from .util import lights_of_targets
 from .migrate import async_import_status, async_import_scene_presets
 from .custom_presets import CustomPresetError, save_preset, delete_preset, set_hidden, set_override, reset_override
@@ -287,6 +289,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
                 "entity_id": entity_id,
                 "name": state.name if state else entity_id,
                 "optional": entity_id in optional_ids,
+                "power_only": is_onoff_light(state),
                 "gradient": bool(gradients and gradients.is_gradient(entity_id)),
                 "soft_fade": data.soft_fade.level_of(entity_id) if data is not None else None,
                 "effect_list": [effect for effect in (state.attributes.get("effect_list") or []) if effect] if state else [],

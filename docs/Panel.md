@@ -95,7 +95,7 @@ so a scene can be read at a glance.
 | **Music** | Only with the preset Music: speaker, starting by itself, which colors of the cover count |
 | **Effects by cover color** | Only with the preset Music and lights that have effects or WLED presets: [rules per light](Music%20scenes.md#effects-by-cover-color) |
 | **Colors** | Color intensity, deep colors, shuffle (once), *All colors on gradient lamps* (only with a [gradient lamp](Lights%20of%20a%20scene.md#gradient-lamps)) |
-| **Light details** | One row per light; tap a light for its own mask: scene color, effect, WLED preset or off, own brightness, optional, don't control – see [Lights of a scene](Lights%20of%20a%20scene.md) |
+| **Light details** | One row per light; tap a light to set its own color, effect, WLED preset, brightness or participation. For plugs and other on/off lights, choose **Leave unchanged**, **Turn on** or **Turn off**. See [Lights of a scene](Lights%20of%20a%20scene.md). |
 | **Room canvas** | *Colors by place in the room* with the plan of the room, see [Room canvas](Room%20canvas.md) |
 | **Timing** | Transition (once) or interval and transition (dynamic) |
 | **Buttons & automations** | *Skip when stepping through the room*, and the entity ID of the scene with a copy button |
