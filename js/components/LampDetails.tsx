@@ -206,8 +206,10 @@ export const LampDetail: React.FunctionComponent<{
     light?: SceneLight,          // undefined: the light is not controlled by the scene
     settings: LampSettings,
     music: boolean,
+    /** brightness of the scene in percent: what the slider shows while the light follows the scene */
+    sceneBrightness?: number,
     onChange: (next: Partial<LampSettings>) => void
-}> = ({t, entityId, light, settings, music, onChange}) => {
+}> = ({t, entityId, light, settings, music, sceneBrightness, onChange}) => {
     const s = settings;
     const excluded = s.exclude.includes(entityId);
     const isOptional = s.optional.includes(entityId);
@@ -296,32 +298,42 @@ export const LampDetail: React.FunctionComponent<{
                     }
                     {(mode === "effect" || mode === "preset") && <div className={"sp-secondary sp-small"}>{t("lamp_replaces")}</div>}
                     {
-                        mode === "scene" &&
+                        (mode === "scene" || mode === "off") &&
                         <div className={"sp-field scene-light-brightness"}>
                             <div className={"sp-field-head"}>
                                 <span>{t("lamp_own_brightness")}</span>
                                 <span className={"sp-secondary"}>
                                     {
-                                        typeof own === "number" ?
-                                            <>
-                                                <span className={"sp-strong sp-text"}>{own} %</span>
-                                                <button className={"sp-link"} onClick={() => onChange({brightness: without(s.brightness, entityId)})}>
-                                                    {t("lamp_as_scene")}
-                                                </button>
-                                            </> :
-                                            <span>{t("lamp_as_scene")}</span>
+                                        mode === "off" ?
+                                            <span className={"sp-strong sp-text"}>{t("light_off")}</span> :
+                                            typeof own === "number" ?
+                                                <>
+                                                    <span className={"sp-strong sp-text"}>{own} %</span>
+                                                    <button className={"sp-link"} onClick={() => onChange({brightness: without(s.brightness, entityId)})}>
+                                                        {t("lamp_as_scene")}
+                                                    </button>
+                                                </> :
+                                                <span>{sceneBrightness !== undefined ? `${sceneBrightness} % · ` : ""}{t("lamp_as_scene")}</span>
                                     }
                                 </span>
                             </div>
+                            {/* 0 % is "off when the scene starts": the slider and the choice above stay in step (4.3) */}
                             <input
                                 type={"range"}
-                                className={"sp-range" + (typeof own === "number" ? "" : " off")}
-                                min={1}
+                                className={"sp-range" + (mode === "scene" && typeof own === "number" ? "" : " off")}
+                                min={0}
                                 max={100}
                                 step={1}
-                                value={typeof own === "number" ? Math.max(1, own) : 100}
+                                value={mode === "off" ? 0 : typeof own === "number" ? own : (sceneBrightness ?? 100)}
                                 aria-label={t("lamp_own_brightness")}
-                                onChange={(e) => onChange({brightness: {...s.brightness, [entityId]: Number(e.target.value)}})}
+                                onChange={(e) => {
+                                    const value = Number(e.target.value);
+                                    if (value <= 0) {
+                                        setMode("off");
+                                    } else {
+                                        onChange({brightness: {...s.brightness, [entityId]: value}});
+                                    }
+                                }}
                             />
                         </div>
                     }

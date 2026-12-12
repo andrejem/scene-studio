@@ -15,7 +15,7 @@ Tap a light to open its own mask:
 |---|---|---|
 | **Scene color** / **Effect** / **WLED preset** / **Off** | `light_effects`, `light_presets`, `light_brightness: 0` | What the light shows: the colors of the scene, one of its [own effects](#effects-of-a-light), a [preset of its WLED device](#wled-presets), or nothing (off when the scene starts). *Effect* and *WLED preset* only appear for lights that have them |
 | **Unchanged** / **Turn on** / **Turn off** | `light_power` | [Switching at scene start](#plugs-and-onoff-lights) for each on/off-only light |
-| **Own brightness** | `light_brightness` | Own brightness for this light, e.g. 5 % for a long LED strip. *as the scene* = scene brightness |
+| **Own brightness** | `light_brightness` | Own brightness for this light, e.g. 5 % for a long LED strip. Until you move it, the slider shows the scene brightness (greyed, *as the scene*) and the light follows the scene; *as the scene* resets it. Sliding to 0 % selects **Off**, and **Off** puts the slider to 0 % |
 | **Optional** | `optional` | Takes part only if the light is on when the scene starts, joins later when it is turned on |
 | **Don't control** | `exclude` | The scene does not touch this light: it is neither turned on nor off nor changed. The light stays in the list as *not controlled* |
 | **As one light** | `keep_groups` | All lights of a light group get the same color. Turn the switch off to control them light by light again |

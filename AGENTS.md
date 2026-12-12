@@ -117,7 +117,7 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
   `App.tsx` tabs and data, `pages/ScenesPage.tsx` saved scenes by room, `pages/PresetApplyPage.tsx`
   presets tab, `components/SceneEditor.tsx` scene editor, `components/Controls.tsx` form controls,
   `components/RunningStrip.tsx` running dynamic scenes, `components/PhotoPresetDialog.tsx` presets
-  from photos, `components/ImportBanner.tsx` import from Scene Presets, `components/SoftFadeDialog.tsx` the list of lights with soft fade (icon in the header), `components/LampDetails.tsx` light details of the scene editor (4.0: one row per light, own mask per light), `components/CoverRules.tsx` rules by cover color of a light (music scenes), `components/RoomCanvas.tsx` room canvas: `RoomPlanDialog` sets up the plan of a room (opened from the
+  from photos, `components/ImportBanner.tsx` import from Scene Presets, `components/SoftFadeDialog.tsx` the list of lights with soft fade (icon in the header), `components/LampDetails.tsx` light details of the scene editor (4.0: one row per light, own mask per light; 4.3: the brightness slider shows the scene brightness while the light follows the scene, 0 % and *Off* are the same setting `light_brightness: 0`), `components/CoverRules.tsx` rules by cover color of a light (music scenes), `components/RoomCanvas.tsx` room canvas: `RoomPlanDialog` sets up the plan of a room (opened from the
   room headings of the scenes tab and from the scene editor, saves by itself), `RoomCanvas` with `preview` shows
   it read-only in the scene editor, `components/DaytimeEditor.tsx`
   editor of time of day scenes and the settings of the phases (opened instead of the scene editor for
