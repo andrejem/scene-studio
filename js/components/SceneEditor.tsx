@@ -19,7 +19,7 @@ import {ColorRule, ColorRules, CoverRuleDetail, CoverRuleList, canHaveRules, cle
 import {PresetTile} from "./PresetTile";
 import {
     DAYTIME_PRESET_ID, DEFAULT_TUNABLES, MEDIA_PLAYER_ANY, MUSIC_PRESET_ID, MusicSettings, SavedScene, SetTunable, Tunables, areaName, hasTargets, newId, presetImage,
-    sceneEntityId, tunablesToCall
+    sceneEntityId, toPercent, tunablesToCall
 } from "../tunables";
 
 export type SceneDraft = {
@@ -540,6 +540,7 @@ export const SceneEditor: React.FunctionComponent<{
                             light={sceneLights.find(l => l.entity_id === lamp)}
                             settings={lamps}
                             music={musicOn}
+                            sceneBrightness={toPercent(tun.customBrightness ? tun.customBrightnessValue : (preset?.bri ?? 255))}
                             onChange={changeLamps}
                         /> :
                         <div className={"sp-sheet-body"}>
