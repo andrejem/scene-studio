@@ -14,7 +14,7 @@ Tap a light to open its own mask:
 | In the mask of a light | Field | Effect |
 |---|---|---|
 | **Scene color** / **Effect** / **WLED preset** / **Off** | `light_effects`, `light_presets`, `light_brightness: 0` | What the light shows: the colors of the scene, one of its [own effects](#effects-of-a-light), a [preset of its WLED device](#wled-presets), or nothing (off when the scene starts). *Effect* and *WLED preset* only appear for lights that have them |
-| **Leave unchanged** / **Turn on** / **Turn off** | `light_power` | [Switching at scene start](#plugs-and-onoff-lights) for each on/off-only light |
+| **Unchanged** / **Turn on** / **Turn off** | `light_power` | [Switching at scene start](#plugs-and-onoff-lights) for each on/off-only light |
 | **Own brightness** | `light_brightness` | Own brightness for this light, e.g. 5 % for a long LED strip. *as the scene* = scene brightness |
 | **Optional** | `optional` | Takes part only if the light is on when the scene starts, joins later when it is turned on |
 | **Don't control** | `exclude` | The scene does not touch this light: it is neither turned on nor off nor changed. The light stays in the list as *not controlled* |
@@ -24,9 +24,12 @@ Tap a light to open its own mask:
 ## Plugs and on/off lights
 
 Open **Light details** and select a plug that appears as an on/off-only `light.*` entity in
-Home Assistant. Choose **Leave unchanged** (the default), **Turn on** or **Turn off** for
+Home Assistant. Choose **Unchanged** (the default), **Turn on** or **Turn off** for
 that plug. The action runs once when the scene starts, including when you try it from the
 editor. In a dynamic scene, you can switch the plug by hand after the scene has started.
+In a music scene the plugs are switched when the first cover arrives (with the colors), not
+again when the music comes back after a pause; at the end of the music scene a plug the scene
+switched returns to its state before, a plug left unchanged is not touched.
 
 The `light_power` field maps individual lights to `"on"` or `"off"`. It applies to targeted
 on/off-only lights in the scene. To set individual actions for members of a group, expand

@@ -694,7 +694,7 @@ button { font: inherit; color: inherit; }
 .sp-lamp-row > ha-icon, .sp-lamp-row > .sp-icon { flex: none; color: var(--sp-muted); }
 .sp-sec .sp-search { background: var(--sp-soft); }
 /* four choices next to each other stay on one line on a phone */
-.scene-light-mode button { font-size: 13px; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.scene-light-mode button, .scene-light-power button { font-size: 13px; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .sp-pick-list { max-height: 44vh; overflow-y: auto; }
 .sp-pick-row { flex-direction: row; align-items: center; min-height: 44px; cursor: pointer; color: var(--sp-text); font-size: 14px; }
 .sp-pick-row.active { color: var(--sp-accent); font-weight: 500; }

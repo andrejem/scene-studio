@@ -91,7 +91,7 @@ const EN = {
     lamp_mode_preset: "WLED preset",
     lamp_mode_off: "Off",
     lamp_power_at_start: "When the scene starts",
-    lamp_power_unchanged: "Leave unchanged",
+    lamp_power_unchanged: "Unchanged",
     lamp_power_on: "Turn on",
     lamp_power_off: "Turn off",
     lamp_replaces: "Replaces color and brightness of the scene for this light.",
