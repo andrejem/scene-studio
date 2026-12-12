@@ -11,6 +11,7 @@ export type SceneLight = {
     entity_id: string,
     name: string,
     optional: boolean,
+    power_only?: boolean,
     gradient?: boolean,
     soft_fade?: string | null,
     effect_list?: Array<string>,
@@ -20,6 +21,7 @@ export type SceneLight = {
 
 export type LampMode = "scene" | "effect" | "preset" | "off";
 export type LampRole = "main" | "accent";
+export type LampPower = "on" | "off";
 
 /** What the lights of a scene do differently from the scene itself. */
 export type LampSettings = {
@@ -27,6 +29,7 @@ export type LampSettings = {
     optional: Array<string>,
     keepGroups: Array<string>,
     brightness: {[entityId: string]: number},
+    power: Record<string, LampPower>,
     effects: {[entityId: string]: string},
     presets: {[entityId: string]: string},
     roles: {[entityId: string]: LampRole}
@@ -51,9 +54,18 @@ const without = <T, >(map: {[key: string]: T}, key: string): {[key: string]: T} 
     return next;
 };
 
+function lampPower(s: LampSettings, entityId: string): LampPower | "" {
+    return s.power[entityId] ?? (s.brightness[entityId] === 0 ? "off" : "");
+}
+
+const POWER_LABELS = {"": "lamp_power_unchanged", on: "lamp_power_on", off: "lamp_power_off"} as const;
+
 /** One line: what this light does in the scene. */
 export function lampSummary(t: Translate, s: LampSettings, light: SceneLight, gradientOn: boolean, music: boolean): string {
     const e = light.entity_id;
+    if (light.power_only) {
+        return t(POWER_LABELS[lampPower(s, e)]);
+    }
     const parts: Array<string> = [];
     const mode = lampMode(s, e);
     if (mode === "off") {
@@ -82,10 +94,11 @@ export function lampSummary(t: Translate, s: LampSettings, light: SceneLight, gr
 
 /** Summary of the whole section while it is closed: only what differs from the scene. */
 export function lampsSummary(t: Translate, s: LampSettings, lights: Array<SceneLight>, music: boolean): string {
-    const ids = lights.map(l => l.entity_id);
+    const ids = lights.filter(l => !l.power_only).map(l => l.entity_id);
+    const power = lights.filter(l => l.power_only).map(l => lampPower(s, l.entity_id));
     const count = (test: (e: string) => boolean) => ids.filter(test).length;
     const parts: Array<string> = [];
-    const add = (n: number, key: "sum_n_effect" | "sum_n_preset" | "sum_n_bri" | "sum_n_off" | "sum_n_optional" | "sum_n_out" | "sum_n_main" | "sum_n_accent") => {
+    const add = (n: number, key: "sum_n_effect" | "sum_n_preset" | "sum_n_bri" | "sum_n_on" | "sum_n_off" | "sum_n_optional" | "sum_n_out" | "sum_n_main" | "sum_n_accent") => {
         if (n > 0) {
             parts.push(t(key, {n}));
         }
@@ -93,7 +106,8 @@ export function lampsSummary(t: Translate, s: LampSettings, lights: Array<SceneL
     add(count(e => lampMode(s, e) === "effect" && !!s.effects[e]), "sum_n_effect");
     add(count(e => lampMode(s, e) === "preset" && !!s.presets[e]), "sum_n_preset");
     add(count(e => lampMode(s, e) === "scene" && typeof s.brightness[e] === "number"), "sum_n_bri");
-    add(count(e => lampMode(s, e) === "off"), "sum_n_off");
+    add(power.filter(action => action === "on").length, "sum_n_on");
+    add(count(e => lampMode(s, e) === "off") + power.filter(action => action === "off").length, "sum_n_off");
     add(count(e => s.optional.includes(e)), "sum_n_optional");
     add(s.exclude.length, "sum_n_out");
     if (music) {
@@ -219,6 +233,16 @@ export const LampDetail: React.FunctionComponent<{
             {exclude: s.exclude.filter(e => e !== entityId)});
     };
 
+    const setPower = (action: string) => {
+        onChange({
+            power: action === "on" || action === "off" ? {...s.power, [entityId]: action} : without(s.power, entityId),
+            brightness: without(s.brightness, entityId),
+            optional: s.optional.filter(e => e !== entityId),
+            effects: without(s.effects, entityId),
+            presets: without(s.presets, entityId)
+        });
+    };
+
     const modes: Array<{value: string, label: string}> = [{value: "scene", label: t("lamp_mode_scene")}];
     // optional lights join later with the colors of the scene: no effect or preset for them
     if (effects.length > 0 && !isOptional) {
@@ -232,7 +256,19 @@ export const LampDetail: React.FunctionComponent<{
     return (
         <div className={"sp-sheet-body sp-lamp-detail"}>
             {
-                !excluded && light &&
+                !excluded && light?.power_only &&
+                <div className={"sp-field"}>
+                    <span className={"sp-field-label"}>{t("lamp_power_at_start")}</span>
+                    <Segmented
+                        className={"scene-light-power"}
+                        options={Object.entries(POWER_LABELS).map(([value, label]) => ({value, label: t(label)}))}
+                        value={lampPower(s, entityId)}
+                        onChange={setPower}
+                    />
+                </div>
+            }
+            {
+                !excluded && light && !light.power_only &&
                 <>
                     <div className={"sp-field"}>
                         <span className={"sp-field-label"}>{t("lamp_shows")}</span>
@@ -318,20 +354,20 @@ export const LampDetail: React.FunctionComponent<{
                                 {optional: [...s.optional, entityId], effects: without(s.effects, entityId), presets: without(s.presets, entityId)} :
                                 {optional: s.optional.filter(e => e !== entityId)})}
                         />
-                        {
-                            isGroup &&
-                            <SwitchRow
-                                label={t("as_one_light")}
-                                sub={t("as_one_light_help")}
-                                value={true}
-                                className={"scene-light-split"}
-                                onChange={() => onChange({keepGroups: s.keepGroups.filter(e => e !== entityId)})}
-                            />
-                        }
                     </div>
                 </>
             }
             <div className={"sp-options"}>
+                {
+                    !excluded && light && isGroup &&
+                    <SwitchRow
+                        label={t("as_one_light")}
+                        sub={t("as_one_light_help")}
+                        value={true}
+                        className={"scene-light-split"}
+                        onChange={() => onChange({keepGroups: s.keepGroups.filter(e => e !== entityId)})}
+                    />
+                }
                 <SwitchRow
                     label={t("leave_out")}
                     sub={t("lamp_exclude_sub")}

@@ -14,7 +14,7 @@ import {Translate} from "../i18n";
 import {Preset} from "../types";
 import {RoomCanvas, RoomPlanDialog} from "./RoomCanvas";
 import {BrightnessField, DeepColorsField, FocusField, MoreOptions, SaturationField, Section, Segmented, SwitchRow, TargetField, previewBrightness} from "./Controls";
-import {LampDetail, LampList, LampSettings, SceneLight, lampsSummary} from "./LampDetails";
+import {LampDetail, LampList, LampPower, LampSettings, SceneLight, lampsSummary} from "./LampDetails";
 import {ColorRule, ColorRules, CoverRuleDetail, CoverRuleList, canHaveRules, cleanRules} from "./CoverRules";
 import {PresetTile} from "./PresetTile";
 import {
@@ -33,6 +33,7 @@ export type SceneDraft = {
     keepGroups: Array<string>,
     optional: Array<string>,
     lightBrightness: {[entityId: string]: number},
+    lightPower?: Record<string, LampPower>,
     lightEffects?: {[entityId: string]: string},
     /** WLED preset per light (4.0) */
     lightPresets?: {[entityId: string]: string},
@@ -81,6 +82,7 @@ export const SceneEditor: React.FunctionComponent<{
     const [planVersion, setPlanVersion] = useState(0);
     const [sceneLights, setSceneLights] = useState<Array<SceneLight>>([]);
     const [lightPresets, setLightPresets] = useState<{[entityId: string]: string}>({});
+    const [lightPower, setLightPower] = useState<Record<string, LampPower>>({});
     // sections of the editor that are open, and the light whose own mask is shown
     const [sections, setSections] = useState<{[key: string]: boolean}>({});
     const [lamp, setLamp] = useState<string | null>(null);
@@ -117,6 +119,7 @@ export const SceneEditor: React.FunctionComponent<{
         setSpatial(!!draft.spatial);
         setDirection(draft.spatial?.direction ?? 0);
         setLightPresets({...(draft.lightPresets ?? {})});
+        setLightPower({...draft.lightPower});
         // a new music scene starts with its music settings open
         setSections({music: !draft.scene && draft.presetId === MUSIC_PRESET_ID});
         setLamp(null);
@@ -264,6 +267,10 @@ export const SceneEditor: React.FunctionComponent<{
         });
         if (Object.keys(perLight).length > 0) {
             payload.light_brightness = perLight;
+        }
+        const power = Object.fromEntries(Object.entries(lightPower).filter(([id]) => !exclude.includes(id)));
+        if (Object.keys(power).length > 0) {
+            payload.light_power = power;
         }
         if (!gradient) {
             payload.gradient = false;
@@ -422,13 +429,15 @@ export const SceneEditor: React.FunctionComponent<{
     const advanced = !!hass?.userData?.showAdvanced;
     const hasGradient = sceneLights.some(l => l.gradient);
     const lamps: LampSettings = {
-        exclude, optional, keepGroups, brightness: lightBrightness, effects: lightEffects, presets: lightPresets, roles: music.roles ?? {}
+        exclude, optional, keepGroups, brightness: lightBrightness, power: lightPower,
+        effects: lightEffects, presets: lightPresets, roles: music.roles ?? {}
     };
     const changeLamps = (next: Partial<LampSettings>) => {
         if (next.exclude) setExclude(next.exclude);
         if (next.optional) setOptional(next.optional);
         if (next.keepGroups) setKeepGroups(next.keepGroups);
         if (next.brightness) setLightBrightness(next.brightness);
+        if (next.power) setLightPower(next.power);
         if (next.effects) setLightEffects(next.effects);
         if (next.presets) setLightPresets(next.presets);
         if (next.roles) setMusic({...music, roles: next.roles});
@@ -591,7 +600,7 @@ export const SceneEditor: React.FunctionComponent<{
                                 presetBri={preset?.bri}
                                 onLive={(bri) => previewBrightness(
                                     hass,
-                                    sceneLights.map(l => l.entity_id).filter(e => lightBrightness[e] === undefined),
+                                    sceneLights.filter(l => !l.power_only && lightBrightness[l.entity_id] === undefined).map(l => l.entity_id),
                                     bri
                                 )}
                                 onChange={(enabled, value) => setTun(prev => ({...prev, customBrightness: enabled, customBrightnessValue: value}))}
@@ -904,6 +913,7 @@ export function draftFromScene(scene: SavedScene, tun: Tunables, areaId: string 
         keepGroups: scene.keep_groups ?? [],
         optional: scene.optional ?? [],
         lightBrightness: scene.light_brightness ?? {},
+        lightPower: scene.light_power,
         lightEffects: scene.light_effects ?? {},
         lightPresets: scene.light_presets ?? {},
         music: scene.music,

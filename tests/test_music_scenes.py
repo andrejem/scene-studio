@@ -205,6 +205,31 @@ async def test_music_end_restores_state_before(hass: HomeAssistant, monkeypatch,
     assert not on(hass, "light.a") and not on(hass, "light.b")
 
 
+async def test_music_restores_only_plugs_it_switched(hass: HomeAssistant, monkeypatch, userdata):
+    await music_setup(hass, monkeypatch)
+    switched, unchanged = "light.plug", "light.unchanged"
+    attrs = {"supported_color_modes": ["onoff"]}
+    hass.states.async_set(switched, "off", attrs)
+    hass.states.async_set(unchanged, "off", attrs)
+    result = await hass.services.async_call("scene_studio", "save_scene", {
+        "name": "Living music", "preset_id": MUSIC, "targets": {"entity_id": [*LIGHTS, switched, unchanged]},
+        "music": {"media_player": PLAYER}, "light_power": {switched: "on"},
+    }, blocking=True, return_response=True)
+    player(hass, PLAYER, "playing")
+    await hass.services.async_call(
+        "scene_studio", "activate_saved_scene", {"id": result["scene"]["id"]}, blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert on(hass, switched)
+    assert not on(hass, unchanged)
+
+    hass.states.async_set(unchanged, "on", {**attrs, "color_mode": "onoff"})
+    player(hass, PLAYER, "paused")
+    await wait(hass, 31)
+    assert not on(hass, switched)
+    assert on(hass, unchanged)
+
+
 async def test_auto_start_only_when_lights_off(hass: HomeAssistant, monkeypatch, userdata):
     await music_setup(hass, monkeypatch)
     scene_id = await save(hass, "Living music", LIGHTS, PLAYER, auto_start="always")

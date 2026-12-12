@@ -11,6 +11,7 @@
 # Soft fade (3.8): marked lights are faded by Scene Studio in steps (soft_fade.py).
 # The integration can be reloaded: everything that runs lives in entry.runtime_data (data.py).
 # activate_saved_scene marks the scene entity as activated (active tile).
+# Modified by bxjrke (2026): opt-in power actions for on/off-only lights at scene start.
 
 import contextvars
 import voluptuous as vol
@@ -22,7 +23,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .const import *
 
 from .dynamic_scenes import DynamicScene, DynamicSceneManager
-from .presets import apply_preset, apply_light_effects
+from .presets import apply_preset, apply_light_effects, apply_light_power
 from .wled import apply_light_presets
 from .cover_rules import GROUPS as COLOR_GROUPS
 from .view import async_setup_view, async_remove_view
@@ -53,6 +54,7 @@ def _target_lights(targets: dict) -> list[str]:
 
 # 0 = the light is turned off when the scene starts
 LIGHT_BRIGHTNESS = vol.Schema({cv.entity_id: vol.All(vol.Coerce(float), vol.Range(min=0, max=100))})
+LIGHT_POWER = vol.Schema({cv.entity_domain("light"): vol.In(("on", "off"))})
 
 # Effect per light, e.g. a Nanoleaf or Govee effect from its effect_list; replaces color and brightness
 LIGHT_EFFECTS = vol.Schema({cv.entity_id: cv.string})
@@ -75,6 +77,7 @@ APPLY_PRESET_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_POWER): LIGHT_POWER,
     vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
@@ -99,6 +102,7 @@ START_DYNAMIC_SCENE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_POWER): LIGHT_POWER,
     vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
     vol.Optional(ATTR_SATURATION): vol.All(vol.Coerce(float), vol.Range(min=-100, max=100)),
@@ -170,6 +174,7 @@ SAVE_SCENE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_KEEP_GROUPS): cv.entity_ids,
     vol.Optional(ATTR_OPTIONAL): cv.entity_ids,
     vol.Optional(ATTR_LIGHT_BRIGHTNESS): LIGHT_BRIGHTNESS,
+    vol.Optional(ATTR_LIGHT_POWER): LIGHT_POWER,
     vol.Optional(ATTR_LIGHT_PRESETS): LIGHT_PRESETS,
     vol.Optional(ATTR_LIGHT_EFFECTS): LIGHT_EFFECTS,
     vol.Optional(ATTR_GRADIENT): cv.boolean,
@@ -258,7 +263,7 @@ async def async_activate_scene(hass, scene, override=None, dynamic=None, transit
         service_data[ATTR_SCENE_PRESET_ID] = runtime_preset_id(scene_id)
     if override:
         # Apply the saved scene to other lights, e.g. one lamp of the room (lamp modes)
-        for key in (ATTR_EXCLUDE, ATTR_KEEP_GROUPS, ATTR_OPTIONAL):
+        for key in (ATTR_EXCLUDE, ATTR_KEEP_GROUPS, ATTR_OPTIONAL, ATTR_LIGHT_POWER):
             service_data.pop(key, None)
         service_data[ATTR_TARGETS] = override
         # A lamp mode turns these lamps on: 0 % (off) does not apply, they get the scene brightness
@@ -313,6 +318,7 @@ async def async_setup(hass, config):
         d.optional_lights.forget_overlapping(light_entity_ids, optional_ids)
         d.music_scenes.release_lights(light_entity_ids + optional_ids)
         d.daytime.release_lights(light_entity_ids + optional_ids)
+        light_entity_ids = await apply_light_power(hass, call.data.get(ATTR_LIGHT_POWER), light_entity_ids)
         light_brightness = call.data.get(ATTR_LIGHT_BRIGHTNESS)
         light_entity_ids, off_ids = split_off(hass, light_entity_ids, light_brightness)
         optional_on, optional_off = split_off(hass, optional_on, light_brightness)
@@ -377,6 +383,7 @@ async def async_setup(hass, config):
         d.optional_lights.forget_overlapping(light_entity_ids, optional_ids)
         d.music_scenes.release_lights(light_entity_ids + optional_ids)
         d.daytime.release_lights(light_entity_ids + optional_ids)
+        light_entity_ids = await apply_light_power(hass, call.data.get(ATTR_LIGHT_POWER), light_entity_ids)
         light_brightness = call.data.get(ATTR_LIGHT_BRIGHTNESS)
         light_entity_ids, off_ids = split_off(hass, light_entity_ids, light_brightness)
         optional_on, optional_off = split_off(hass, optional_on, light_brightness)

@@ -49,6 +49,11 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
   - groups (`util.py`, `member_entity_ids`): Home Assistant group helpers list their members as `entity_id`,
     Zigbee2MQTT groups as `group_entities` (4.2). Both are resolved to their members; `keep_groups` controls a
     group as one light. The scene editor offers both kinds under *Light groups*.
+  - on/off-only lights (`presets.py`: `is_onoff_light`, `apply_light_power`; field `light_power`): lights whose only
+    supported color mode is `onoff` (plugs exposed as lights) are switched once at scene start (`on` / `off`) and then
+    leave the light list; without an entry they stay unchanged. `light_brightness: 0` still turns them off (older
+    scenes). Lamp modes (`override`) drop `light_power`; music scenes switch them with the first cover only and
+    restore only the plugs they switched. The editor shows them as *Unchanged | Turn on | Turn off* (`power_only`).
   - `wled.py` - WLED presets per light (4.0, `light_presets`): the preset select of a WLED device is found over
     the device of the light (entity registry, never by name); a preset replaces color and brightness like an effect.
   - music option `keep_on` (4.1, `music_scenes.py`): when the music stops the session stays and waits (`waiting`),

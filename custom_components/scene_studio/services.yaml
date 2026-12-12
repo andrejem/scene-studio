@@ -70,6 +70,12 @@ apply_preset:
         entity:
           domain: light
           multiple: true
+    light_power:
+      name: "Power per light"
+      description: "Optional. Set on/off-only lights at scene start. Enter on or off for each light you want to switch."
+      example: '{"light.plug": "on"}'
+      selector:
+        object:
     light_brightness:
       name: "Brightness per light"
       description: "Optional. Brightness in percent (0-100) for single lights, e.g. light.led_strip: 20. Overrides the scene brightness for these lights; 0 turns the light off when the scene starts. A value for a group also applies to its lights."
@@ -232,6 +238,12 @@ start_dynamic_scene:
         entity:
           domain: light
           multiple: true
+    light_power:
+      name: "Power per light"
+      description: "Optional. Set on/off-only lights at scene start. Enter on or off for each light you want to switch."
+      example: '{"light.plug": "on"}'
+      selector:
+        object:
     light_brightness:
       name: "Brightness per light"
       description: "Optional. Brightness in percent (0-100) for single lights, e.g. light.led_strip: 20. Overrides the scene brightness for these lights; 0 turns the light off when the scene starts. A value for a group also applies to its lights."
@@ -431,6 +443,12 @@ save_scene:
         entity:
           domain: light
           multiple: true
+    light_power:
+      name: "Power per light"
+      description: "Optional. Set on/off-only lights at scene start. Enter on or off for each light you want to switch."
+      example: '{"light.plug": "on"}'
+      selector:
+        object:
     light_brightness:
       name: "Brightness per light"
       description: "Optional. Brightness in percent (0-100) for single lights, e.g. light.led_strip: 20. Overrides the scene brightness for these lights; 0 turns the light off when the scene starts. A value for a group also applies to its lights."

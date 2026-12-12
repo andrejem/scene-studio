@@ -1,5 +1,6 @@
 # Modified by andrejem (2026): constants for per-light timing, saved scenes, room card, exclude
 # the music preset and gradient lamps.
+# Modified by bxjrke (2026): per-scene power actions for on/off-only lights.
 
 DOMAIN = "scene_studio"
 NAME = "Scene Studio"
@@ -46,6 +47,7 @@ ATTR_KEEP_GROUPS = "keep_groups"
 ATTR_OPTIONAL = "optional"
 # Brightness per light in a scene: {entity_id: percent 1-100}, overrides the scene brightness
 ATTR_LIGHT_BRIGHTNESS = "light_brightness"
+ATTR_LIGHT_POWER = "light_power"
 ATTR_LIGHT_EFFECTS = "light_effects"
 # WLED preset per light (4.0): {entity_id: preset name}, replaces color and brightness like an effect
 ATTR_LIGHT_PRESETS = "light_presets"

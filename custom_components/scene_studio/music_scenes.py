@@ -32,6 +32,8 @@ from .spatial import field_from_bytes
 from .const import (
     ATTR_EXCLUDE,
     ATTR_KEEP_GROUPS,
+    ATTR_LIGHT_BRIGHTNESS,
+    ATTR_LIGHT_POWER,
     ATTR_OPTIONAL,
     ATTR_SCENE_PRESET_ID,
     ATTR_TARGETS,
@@ -44,11 +46,11 @@ from .const import (
     SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS,
 )
 from .file_utils import PRESET_DATA, RUNTIME_PRESETS
-from .presets import apply_preset
+from .presets import apply_preset, is_onoff_light
 from .saved_scenes import build_service_call
 from .cover_rules import group_of, lamp_colors, match
 from .wled import apply_light_presets, is_wled
-from .util import ensure_list, lights_of_targets, member_entity_ids, resolve_entity_ids
+from .util import ensure_list, light_percent_for, lights_of_targets, member_entity_ids, resolve_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -592,8 +594,9 @@ class MusicScenes:
         player = self._player_of(scene)
         lights = self._scene_lights(scene)
         previous = self.sessions.get(scene_id)
-        snapshot = previous.snapshot if previous is not None else self._snapshot(lights)
+        snapshot = self._snapshot(scene, lights)
         if previous is not None:
+            snapshot.update({entity_id: saved for entity_id, saved in previous.snapshot.items() if entity_id in snapshot})
             self._cancel_timers(previous)
         # Another music scene on these lights hands over: its state from before the music is kept
         for other_id, other in list(self.sessions.items()):
@@ -601,7 +604,7 @@ class MusicScenes:
                 if previous is None:
                     snapshot = {
                         **snapshot,
-                        **{k: v for k, v in other.snapshot.items() if k in lights},
+                        **{k: v for k, v in other.snapshot.items() if k in snapshot},
                     }
                 self._drop(other_id)
 
@@ -627,11 +630,13 @@ class MusicScenes:
             await self._start_lights(scene, session, colors)
         _LOGGER.debug("Music scene %s selected (%s)", scene["name"], "cover colors" if colors else "waiting for a cover")
 
-    async def _start_lights(self, scene: dict, session: MusicSession, colors: list) -> None:
+    async def _start_lights(self, scene: dict, session: MusicSession, colors: list, *, apply_power: bool = True) -> None:
         """Put the cover colors on the lights of the scene (static or dynamic, like any scene)."""
         preset_id = self._set_runtime_preset(scene, colors)
         service, data = build_service_call(scene)
         data[ATTR_SCENE_PRESET_ID] = preset_id
+        if not apply_power:
+            data.pop(ATTR_LIGHT_POWER, None)
         # lights with a rule for this cover color show their effect and leave the scene meanwhile
         actions = self._rule_actions(scene, session)
         rest = [entity_id for entity_id in session.lights if entity_id not in actions]
@@ -664,6 +669,7 @@ class MusicScenes:
         lamps = [
             entity_id for entity_id in session.lights
             if rules.get(entity_id) and entity_id not in off and (entity_id not in optional or self._is_on(entity_id))
+            and not is_onoff_light(self.hass.states.get(entity_id))
         ]
         roles = (scene.get(ATTR_MUSIC) or {}).get("roles") or {}
         neutral = "dark" if pools.get("dim") else None
@@ -816,7 +822,7 @@ class MusicScenes:
                 colors = colors or self._colors.get(scene_id, (None, None))[1]
                 session.waiting = False
                 if colors:
-                    await self._start_lights(scene, session, colors)
+                    await self._start_lights(scene, session, colors, apply_power=False)
                     return
             if colors and not session.applied:
                 await self._start_lights(scene, session, colors)
@@ -830,7 +836,7 @@ class MusicScenes:
             # effects by cover color: lights join or leave the scene with the new cover
             actions = self._rule_actions(scene, session)
             if set(actions) != set(session.fx):
-                await self._start_lights(scene, session, colors)
+                await self._start_lights(scene, session, colors, apply_power=False)
                 return
             token = _INTERNAL.set(True)
             try:
@@ -983,12 +989,17 @@ class MusicScenes:
             self._cancel_timers(session)
 
     # ------------------------------------------------------------------ snapshot
-    def _snapshot(self, lights: list[str]) -> dict[str, dict]:
+    def _snapshot(self, scene: dict, lights: list[str]) -> dict[str, dict]:
         snapshot = {}
+        power = scene.get(ATTR_LIGHT_POWER) or {}
         for entity_id in lights:
             state = self.hass.states.get(entity_id)
             if state is None:
                 continue
+            if is_onoff_light(state) and entity_id not in power and light_percent_for(
+                self.hass, entity_id, scene.get(ATTR_LIGHT_BRIGHTNESS)
+            ) != 0:
+                continue  # An unchanged on/off light should not be switched during restoration.
             attrs = state.attributes
             snapshot[entity_id] = {
                 "on": state.state == "on",
@@ -1002,6 +1013,12 @@ class MusicScenes:
     async def _restore(self, snapshot: dict[str, dict]):
         tasks = []
         for entity_id, saved in snapshot.items():
+            if is_onoff_light(self.hass.states.get(entity_id)):
+                if saved["on"] != self._is_on(entity_id):
+                    tasks.append(self.hass.services.async_call(
+                        "light", "turn_on" if saved["on"] else "turn_off", {"entity_id": entity_id}, blocking=True,
+                    ))
+                continue
             if not saved["on"]:
                 if self._is_on(entity_id):
                     tasks.append(self.hass.services.async_call(
