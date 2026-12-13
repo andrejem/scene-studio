@@ -93,8 +93,10 @@ async def test_the_exclude_block_leaves_lights_out(hass: HomeAssistant, monkeypa
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "scene_studio/resolve_targets",
                                     "targets": {"area_id": both, "exclude": {"entity_id": ["light.office_ceiling", "light.hallway_ceiling"]}}})
-    lights = (await client.receive_json())["result"]["lights"]
-    assert sorted(l["entity_id"] for l in lights) == ["light.hallway_lamp", "light.office_lamp"]
+    result = (await client.receive_json())["result"]
+    assert sorted(l["entity_id"] for l in result["lights"]) == ["light.hallway_lamp", "light.office_lamp"]
+    # no Hue room or group with hidden members: the panel does not offer expanding
+    assert result["expandable"] is False
 
 
 async def test_a_saved_scene_with_an_exclude_block(hass: HomeAssistant, monkeypatch, userdata):
@@ -177,8 +179,14 @@ async def test_set_valued_hue_group_members(
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "scene_studio/resolve_targets",
                                     "targets": {"entity_id": group.entity_id}, "expand_groups": True})
-    lights = (await client.receive_json())["result"]["lights"]
-    assert sorted(light["entity_id"] for light in lights) == members
+    result = (await client.receive_json())["result"]
+    assert sorted(light["entity_id"] for light in result["lights"]) == members
+    assert result["expandable"] is True
+    await client.send_json_auto_id({"type": "scene_studio/resolve_targets",
+                                    "targets": {"entity_id": group.entity_id}})
+    result = (await client.receive_json())["result"]
+    assert [light["entity_id"] for light in result["lights"]] == [group.entity_id]
+    assert result["expandable"] is True
 
     saved = await hass.services.async_call("scene_studio", "save_scene", {
         "name": "Set Hue room", "preset_id": SUMMER_SPLASH,

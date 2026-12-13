@@ -19,6 +19,7 @@ Tap a light to open its own mask:
 | **Optional** | `optional` | Takes part only if the light is on when the scene starts, joins later when it is turned on |
 | **Don't control** | `exclude` | The scene does not touch this light: it is neither turned on nor off nor changed. The light stays in the list as *not controlled* |
 | **As one light** | `keep_groups` | All lights of a light group get the same color. Turn the switch off to control them light by light again |
+| **Expand Hue rooms and groups** | `expand_groups` | Control the lights of [Hue rooms and zones](#hue-rooms-and-zones) and of groups with hidden members one by one. Only shown under **Light groups** when the scene has such a group |
 | **Role with music** | `music.roles` | Only in music scenes: **Main** shows only the main color, **Accent** only the accent colors of the album cover. See [Music scenes](Music%20scenes.md#main-and-accent-lights) |
 
 ## Plugs and on/off lights
@@ -86,12 +87,14 @@ add it to `keep_groups` in a service call.
 
 ### Hue rooms and zones
 
-Turn on **Expand Hue rooms and groups** in the scene editor or Presets tab to control the member
+Turn on **Expand Hue rooms and groups** to control the member
 lights of Hue Bridge rooms and zones individually, including when a Home Assistant area contains
 a Hue group. The option also expands HA group helpers with hidden members. It is off by default;
 groups explicitly marked **As one light** still stay together. The members are resolved when the
 scene starts, so later changes to the group take effect on the next activation. A Home Assistant
-area and a Hue room need not contain the same lights.
+area and a Hue room need not contain the same lights. The switch is only shown when the lights of
+the scene contain such a group: in the editor under **Light details → Light groups**, in the Presets
+tab below **Apply to**.
 
 In services set `expand_groups: true` for `apply_preset`, `start_dynamic_scene` or `save_scene`.
 If Hue does not report members, or a reported member has no state, Scene Studio logs a warning and controls the group as one

@@ -1,4 +1,4 @@
-// Modified by Copilot (2026): add an opt-in for expanding Hue groups.
+// Modified by cmgrayb (2026): add an opt-in for expanding Hue groups.
 // Modified by andrejem (2026): per-light timing controls, saved scenes, English and German texts,
 // presets from photos (PhotoPresetDialog). Reworked into the "Presets" tab: lights to apply to with a
 // short summary, once / dynamic, brightness in percent, further options folded away, search and
@@ -15,7 +15,7 @@ import HaIcon from "../components/hass/building_blocks/HaIcon";
 import {Category, Preset} from "../types";
 import {Translate} from "../i18n";
 import {PhotoPresetDialog} from "../components/PhotoPresetDialog";
-import {BrightnessField, Collapsible, MoreOptions, DeepColorsField, SaturationField, Segmented, SwitchRow, TargetField, previewBrightness, resetTunables, useTargetLights} from "../components/Controls";
+import {BrightnessField, Collapsible, MoreOptions, DeepColorsField, SaturationField, Segmented, SwitchRow, TargetField, previewBrightness, resetTunables, useTargetLightsInfo} from "../components/Controls";
 import {DAYTIME_PRESET_ID, DEFAULT_TUNABLES, MUSIC_PRESET_ID, SetTunable, Tunables, hasTargets, presetImage, targetSummary, tunablesToCall} from "../tunables";
 
 export const PresetApplyPage: React.FunctionComponent<{
@@ -89,7 +89,7 @@ export const PresetApplyPage: React.FunctionComponent<{
             .catch(() => undefined);
     };
     const isAdmin = !!hass?.user?.is_admin;
-    const targetLights = useTargetLights(hass, targets, {expand_groups: expandGroups});
+    const {lights: targetLights, expandable} = useTargetLightsInfo(hass, targets, {expand_groups: expandGroups});
 
     const tun: Tunables = {
         expandGroups, shuffle, smartShuffle, customBrightness, customBrightnessValue, saturation, brightenDeep, lightenDeep, customTransition, customTransitionValue,
@@ -207,8 +207,11 @@ export const PresetApplyPage: React.FunctionComponent<{
                     setTargets(v);
                     setNotice("");
                 }}/>
-                <SwitchRow label={t("expand_groups")} value={expandGroups} onChange={setExpandGroups} className={"expand-groups"}/>
-                {expandGroups && <div className={"sp-secondary sp-small"}>{t("expand_groups_help")}</div>}
+                {
+                    (expandable || expandGroups) &&
+                    <SwitchRow label={t("expand_groups")} sub={t("expand_groups_help")} value={expandGroups}
+                               onChange={setExpandGroups} className={"expand-groups"}/>
+                }
 
                 <Segmented
                     options={[{value: "once", label: t("mode_once")}, {value: "dynamic", label: t("mode_dynamic")}]}

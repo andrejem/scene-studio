@@ -1,4 +1,4 @@
-# Modified by Copilot (2026): opt-in group expansion field.
+# Modified by cmgrayb (2026): opt-in group expansion field.
 # Modified by andrejem (2026): fields for per-light timing, saved scenes, exclude, keep_groups and optional.
 # Modified by firepinn (2026): the gradient fields name WLED segments (experimental option).
 apply_preset:

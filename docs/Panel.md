@@ -48,8 +48,8 @@ side panel; on phones the room chips are on top and the editor fills the screen.
 
 - **Apply to** – the lights the presets are applied to: areas, devices, lights, floors or labels.
   The line shows a short summary; tap it to change the lights.
-- **Expand Hue rooms and groups** – optionally control the individual lights in Hue rooms and
-  zones, or in HA groups with hidden members. See [Lights of a scene](Lights%20of%20a%20scene.md#hue-rooms-and-zones).
+- **Expand Hue rooms and groups** – only when the lights contain a Hue room or zone or a group with
+  hidden members: control its lights one by one. See [Lights of a scene](Lights%20of%20a%20scene.md#hue-rooms-and-zones).
 - **Once / Dynamic** – apply the colors once, or start a dynamic scene that keeps changing them.
 - **Color intensity** – below the brightness: to the left paler, to the right more vivid, in the
   middle *as in preset*. Works on every tap and is taken over by **Save as scene**
@@ -90,7 +90,6 @@ so a scene can be read at a glance.
 | **Name** | Name of the scene and its scene entity. A new scene is named after room and preset (*Bedroom Relax*) until you type a name |
 | **Room** | Area of the scene entity (admins). Same as setting the area in the entity settings |
 | **Apply to** | The lights of the scene |
-| **Expand Hue rooms and groups** | Resolve supported groups to their member lights; off by default |
 | **Brightness**, **Once / Dynamic** | As in the presets tab |
 
 | Section | Content |
@@ -98,7 +97,7 @@ so a scene can be read at a glance.
 | **Music** | Only with the preset Music: speaker, starting by itself, which colors of the cover count |
 | **Effects by cover color** | Only with the preset Music and lights that have effects or WLED presets: [rules per light](Music%20scenes.md#effects-by-cover-color) |
 | **Colors** | Color intensity, deep colors, shuffle (once), *All colors on gradient lamps* (only with a [gradient lamp](Lights%20of%20a%20scene.md#gradient-lamps)) |
-| **Light details** | One row per light; tap a light to set its own color, effect, WLED preset, brightness or participation. For plugs and other on/off lights, choose **Unchanged**, **Turn on** or **Turn off**. See [Lights of a scene](Lights%20of%20a%20scene.md). |
+| **Light details** | One row per light; tap a light to set its own color, effect, WLED preset, brightness or participation. For plugs and other on/off lights, choose **Unchanged**, **Turn on** or **Turn off**. Under *Light groups*: **As one light**, and **Expand Hue rooms and groups** when the scene has a Hue room or zone or a group with hidden members. See [Lights of a scene](Lights%20of%20a%20scene.md). |
 | **Room canvas** | *Colors by place in the room* with the plan of the room, see [Room canvas](Room%20canvas.md) |
 | **Timing** | Transition (once) or interval and transition (dynamic) |
 | **Buttons & automations** | *Skip when stepping through the room*, and the entity ID of the scene with a copy button |

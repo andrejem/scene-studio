@@ -52,7 +52,11 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
   - groups (`util.py`, `member_entity_ids`): Home Assistant group helpers list their members as `entity_id`,
     Zigbee2MQTT groups as `group_entities` (4.2). Both are resolved to their members; `keep_groups` controls a
     group as one light. Opt-in `expand_groups` also resolves Hue rooms/zones and HA groups with hidden members;
-    `keep_groups` takes precedence. The scene editor offers groups under *Light groups*.
+    `keep_groups` takes precedence (4.5, contributed by cmgrayb). The scene editor offers groups under *Light groups*;
+    the expand switch is shown there (and in the Presets tab below *Apply to*) only when `resolve_targets` returns
+    `expandable` (expanding would change the lights) or the switch is on. Releasing lights (scene start, music
+    and daytime scenes, `stop_dynamic_scenes_for_targets`) always compares on member level, through Hue rooms and
+    hidden-member groups too (`expand_groups=True, warn_missing=False`), independent of the option.
   - on/off-only lights (`presets.py`: `is_onoff_light`, `apply_light_power`; field `light_power`): lights whose only
     supported color mode is `onoff` (plugs exposed as lights) are switched once at scene start (`on` / `off`) and then
     leave the light list; without an entry they stay unchanged. `light_brightness: 0` still turns them off (older

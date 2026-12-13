@@ -1,4 +1,4 @@
-# Modified by Copilot (2026): opt-in expansion of Hue and hidden-member groups.
+# Modified by cmgrayb (2026): opt-in expansion of Hue and hidden-member groups.
 # Modified by andrejem (2026): filter_targets() for the exclude list, groups kept as one light
 # and segment lights. Brightness per light (light_brightness), 0 % = off when the scene starts.
 

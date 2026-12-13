@@ -1,4 +1,4 @@
-# Modified by Copilot (2026): apply per-light settings to expanded group members.
+# Modified by cmgrayb (2026): apply per-light settings to expanded group members.
 # Modified by andrejem (2026): optional brightness per light (light_brightness), runtime presets,
 # gradient lamps get the preset colors as gradient (gradient.py), main and accent lights of music
 # scenes take their colors from their own part of the preset (roles, pools), soft fade (3.8) for

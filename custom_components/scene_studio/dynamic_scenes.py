@@ -1,4 +1,4 @@
-# Modified by Copilot (2026): retain group expansion settings in dynamic scenes.
+# Modified by cmgrayb (2026): retain group expansion settings in dynamic scenes.
 # Modified by andrejem (2026): added optional per-light timing with randomized
 # interval and transition ranges. Without those ranges the behavior is unchanged.
 # add_light()/remove_light() let single lights join or leave a running scene.

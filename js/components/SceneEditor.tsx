@@ -81,6 +81,8 @@ export const SceneEditor: React.FunctionComponent<{
     const [planOpen, setPlanOpen] = useState(false);
     const [planVersion, setPlanVersion] = useState(0);
     const [sceneLights, setSceneLights] = useState<Array<SceneLight>>([]);
+    // expanding groups would change the lights (Hue rooms, groups with hidden members)
+    const [expandable, setExpandable] = useState(false);
     const [lightPresets, setLightPresets] = useState<{[entityId: string]: string}>({});
     const [lightPower, setLightPower] = useState<Record<string, LampPower>>({});
     // sections of the editor that are open, and the light whose own mask is shown
@@ -134,6 +136,7 @@ export const SceneEditor: React.FunctionComponent<{
     useEffect(() => {
         if (!open || !hasTargets(targets)) {
             setSceneLights([]);
+            setExpandable(false);
             return;
         }
         hass.callWS({
@@ -145,8 +148,10 @@ export const SceneEditor: React.FunctionComponent<{
             optional: optional
         }).then(result => {
             setSceneLights(result?.lights ?? []);
+            setExpandable(!!result?.expandable);
         }).catch(() => {
             setSceneLights([]);
+            setExpandable(false);
         });
     }, [open, targets, exclude, keepGroups, optional, tun.expandGroups]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -464,7 +469,10 @@ export const SceneEditor: React.FunctionComponent<{
     if (hasGradient && !gradient) {
         colorsSummary.push(t("sum_gradient_off"));
     }
-    const lampsSum = lampsSummary(t, lamps, sceneLights, musicOn);
+    const lampsBase = lampsSummary(t, lamps, sceneLights, musicOn);
+    const lampsSum = tun.expandGroups
+        ? (lampsBase === t("sum_default") ? t("sum_expanded") : lampsBase + " · " + t("sum_expanded"))
+        : lampsBase;
     const flowSummary = tun.dynamic ?
         (tun.dynamicPerLight ?
             t("sum_interval_range", {a: tun.dynamicIntervalMin, b: tun.dynamicIntervalMax}) :
@@ -594,9 +602,6 @@ export const SceneEditor: React.FunctionComponent<{
                             </div>
 
                             <TargetField hass={hass} t={t} value={targets} onChange={setTargets}/>
-                            <SwitchRow label={t("expand_groups")} value={tun.expandGroups}
-                                       onChange={v => set("expandGroups", v)} className={"expand-groups"}/>
-                            {tun.expandGroups && <div className={"sp-secondary sp-small"}>{t("expand_groups_help")}</div>}
 
                             <BrightnessField
                                 t={t}
@@ -762,10 +767,20 @@ export const SceneEditor: React.FunctionComponent<{
                                             }}
                                         />
                                         {
-                                            groupCandidates.length > 0 &&
+                                            (groupCandidates.length > 0 || expandable || tun.expandGroups) &&
                                             <div className={"sp-field"}>
                                                 <span className={"sp-field-label"}>{t("groups_heading")}</span>
                                                 <div className={"sp-options"}>
+                                                    {
+                                                        (expandable || tun.expandGroups) &&
+                                                        <SwitchRow
+                                                            label={t("expand_groups")}
+                                                            sub={t("expand_groups_help")}
+                                                            value={tun.expandGroups}
+                                                            className={"expand-groups"}
+                                                            onChange={v => set("expandGroups", v)}
+                                                        />
+                                                    }
                                                     {groupCandidates.map(group => (
                                                         <SwitchRow
                                                             key={"kg_" + group.entity_id}

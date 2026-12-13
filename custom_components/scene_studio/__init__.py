@@ -1,4 +1,4 @@
-# Modified by Copilot (2026): opt-in expansion of grouped lights in services and scenes.
+# Modified by cmgrayb (2026): opt-in expansion of grouped lights in services and scenes.
 # Modified by andrejem (2026): start_dynamic_scene accepts optional per-light
 # interval/transition ranges (interval_min/max, transition_min/max).
 # Saved scenes: save/delete/activate services and a scene platform.

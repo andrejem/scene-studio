@@ -1,4 +1,4 @@
-# Modified by Copilot (2026): opt-in group expansion setting.
+# Modified by cmgrayb (2026): opt-in group expansion setting.
 # Modified by andrejem (2026): constants for per-light timing, saved scenes, room card, exclude
 # the music preset and gradient lamps.
 # Modified by bxjrke (2026): per-scene power actions for on/off-only lights.
