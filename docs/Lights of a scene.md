@@ -97,6 +97,8 @@ up. Home Assistant's light entity knows only one color, so the gradient is sent 
 MQTT. In the scene editor, gradient lamps are marked *gradient* under **Light details**, and
 **All colors on gradient lamps** (section **Colors**) switches it off for the scene (`gradient: false`):
 the lamps then get one color like any other lamp. Without Zigbee2MQTT (e.g. Hue Bridge) the lamps get one color as before.
+A gradient lamp whose gradient cannot be sent (e.g. MQTT not connected) gets its one color like any
+other lamp.
 
 The colors of the gradient are exactly the colors of the preset, as saturated as on the other lamps.
 (Up to 3.3, gradients came out pale: Zigbee2MQTT reads gradient colors without the usual sRGB gamma.)
