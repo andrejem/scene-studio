@@ -1,3 +1,4 @@
+# Modified by cmgrayb (2026): opt-in group expansion field.
 # Modified by andrejem (2026): fields for per-light timing, saved scenes, exclude, keep_groups and optional.
 # Modified by firepinn (2026): the gradient fields name WLED segments (experimental option).
 apply_preset:
@@ -64,6 +65,11 @@ apply_preset:
         entity:
           domain: light
           multiple: true
+    expand_groups:
+      name: "Expand Hue rooms and groups"
+      description: "Optional, default false. Control Hue room and zone lights and hidden-member HA groups individually. Keep groups takes precedence."
+      selector:
+        boolean:
     optional:
       name: "Optional lights"
       description: "Optional. Lights that take part only if they are on when the scene starts. If one is turned on later while the scene is active, it joins the scene."
@@ -232,6 +238,11 @@ start_dynamic_scene:
         entity:
           domain: light
           multiple: true
+    expand_groups:
+      name: "Expand Hue rooms and groups"
+      description: "Optional, default false. Control Hue room and zone lights and hidden-member HA groups individually. Keep groups takes precedence."
+      selector:
+        boolean:
     optional:
       name: "Optional lights"
       description: "Optional. Lights that take part only if they are on when the scene starts. If one is turned on later while the scene is active, it joins the scene."
@@ -315,6 +326,11 @@ stop_dynamic_scenes_for_targets:
   name: "Stop dynamic scenes for targets"
   description: Stops all dynamic scenes and music scenes that include any of the specified targets
   fields:
+    expand_groups:
+      name: "Expand Hue rooms and groups"
+      description: "Optional, default false. Resolve Hue room and zone lights and hidden-member HA groups to their members."
+      selector:
+        boolean:
     targets:
       name: "Targets"
       description: "Targets to stop all dynamic scenes for"
@@ -437,6 +453,11 @@ save_scene:
         entity:
           domain: light
           multiple: true
+    expand_groups:
+      name: "Expand Hue rooms and groups"
+      description: "Optional, default false. Control Hue room and zone lights and hidden-member HA groups individually. Keep groups takes precedence."
+      selector:
+        boolean:
     optional:
       name: "Optional lights"
       description: "Optional. Lights that take part only if they are on when the scene starts. If one is turned on later while the scene is active, it joins the scene."

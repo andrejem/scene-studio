@@ -476,18 +476,24 @@ export async function previewBrightness(hass: any, lightIds: Array<string>, bri:
     await hass.callService("light", "turn_on", {entity_id: on, brightness: Math.max(1, Math.round(bri)), transition: 0.3});
 }
 
-/** Lights of these targets (same rules as the services), cached per targets. */
-export function useTargetLights(hass: any, targets: HaTargetSelectorValue, extra: {exclude?: Array<string>, keep_groups?: Array<string>} = {}): Array<string> {
-    const [lights, setLights] = useState<Array<string>>([]);
-    const key = JSON.stringify([targets, extra.exclude ?? [], extra.keep_groups ?? []]);
+/** Lights of these targets (same rules as the services), cached per targets; ``expandable`` tells
+ * whether expanding groups (Hue rooms, groups with hidden members) would change them. */
+export function useTargetLightsInfo(hass: any, targets: HaTargetSelectorValue, extra: {exclude?: Array<string>, keep_groups?: Array<string>, expand_groups?: boolean} = {}): {lights: Array<string>, expandable: boolean} {
+    const [info, setInfo] = useState<{lights: Array<string>, expandable: boolean}>({lights: [], expandable: false});
+    const key = JSON.stringify([targets, extra.exclude ?? [], extra.keep_groups ?? [], extra.expand_groups ?? false]);
     useEffect(() => {
         if (!hasTargets(targets)) {
-            setLights([]);
+            setInfo({lights: [], expandable: false});
             return;
         }
-        hass.callWS({type: "scene_studio/resolve_targets", targets, exclude: extra.exclude ?? [], keep_groups: extra.keep_groups ?? []})
-            .then((r: any) => setLights((r?.lights ?? []).map((l: any) => l.entity_id)))
-            .catch(() => setLights([]));
+        hass.callWS({type: "scene_studio/resolve_targets", targets, exclude: extra.exclude ?? [], keep_groups: extra.keep_groups ?? [], expand_groups: extra.expand_groups ?? false})
+            .then((r: any) => setInfo({lights: (r?.lights ?? []).map((l: any) => l.entity_id), expandable: !!r?.expandable}))
+            .catch(() => setInfo({lights: [], expandable: false}));
     }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-    return lights;
+    return info;
+}
+
+/** Lights of these targets (same rules as the services), cached per targets. */
+export function useTargetLights(hass: any, targets: HaTargetSelectorValue, extra: {exclude?: Array<string>, keep_groups?: Array<string>, expand_groups?: boolean} = {}): Array<string> {
+    return useTargetLightsInfo(hass, targets, extra).lights;
 }

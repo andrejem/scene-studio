@@ -7,7 +7,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .presets import apply_preset
-from .util import ensure_list, resolve_entity_ids
+from .util import ensure_list, lights_of_targets, resolve_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,7 +19,8 @@ def _is_on(hass: HomeAssistant, entity_id: str) -> bool:
     return state is not None and state.state == "on"
 
 
-def split_optional(hass: HomeAssistant, light_entity_ids, optional, keep_groups=None):
+def split_optional(hass: HomeAssistant, light_entity_ids, optional, keep_groups=None, *,
+                   expand_groups=False, targets=None, exclude=None):
     """Split the optional lights off the resolved lights of a scene.
 
     Returns ``(base, optional_on, optional_ids)``: the scene lights without the optional ones,
@@ -27,15 +28,34 @@ def split_optional(hass: HomeAssistant, light_entity_ids, optional, keep_groups=
     An optional group that is also in ``keep_groups`` stays one light, others are resolved.
     """
     keep = set(ensure_list(keep_groups))
+    allowed = None
+    if expand_groups:
+        optional_targets = {"entity_id": ensure_list(optional)}
+        if targets and targets.get("exclude"):
+            optional_targets["exclude"] = targets["exclude"]
+        allowed = set(lights_of_targets(
+            hass, optional_targets, exclude, list(keep & set(ensure_list(optional))), expand_groups=True))
     optional_ids = []
     members = set()
     for entity_id in ensure_list(optional):
         members.add(entity_id)
-        members.update(resolve_entity_ids(hass, entity_id))
-        resolved = [entity_id] if entity_id in keep else resolve_entity_ids(hass, entity_id)
+        members.update(resolve_entity_ids(hass, entity_id, expand_groups=expand_groups))
+        resolved = [entity_id] if entity_id in keep and (allowed is None or entity_id in allowed) else resolve_entity_ids(
+            hass, entity_id, expand_groups=expand_groups)
         for resolved_id in resolved:
-            if resolved_id not in optional_ids:
+            if (allowed is None or resolved_id in allowed) and resolved_id not in optional_ids:
                 optional_ids.append(resolved_id)
+
+    if expand_groups:
+        for group_id in keep & set(light_entity_ids):
+            if group_id in optional_ids:
+                continue
+            group_members = set(resolve_entity_ids(hass, group_id, expand_groups=True))
+            blocked = group_members & set(optional_ids)
+            if blocked:
+                _LOGGER.warning("Optional lights %s belong to kept group %s and will be controlled with it",
+                                ", ".join(sorted(blocked)), group_id)
+                optional_ids = [entity_id for entity_id in optional_ids if entity_id not in blocked]
 
     base = [entity_id for entity_id in light_entity_ids if entity_id not in members]
     optional_on = [entity_id for entity_id in optional_ids if _is_on(hass, entity_id)]
@@ -77,6 +97,7 @@ class OptionalLights:
     def register(
         self, optional_ids, base_lights, preset_id, brightness, dynamic_scene_id=None,
         light_brightness=None, saturation=None, brighten_deep=None, lighten_deep=None, spatial=None,
+        expand_groups=False,
     ):
         for entity_id in optional_ids:
             self._registrations[entity_id] = {
@@ -89,6 +110,7 @@ class OptionalLights:
                 "brighten_deep": brighten_deep,
                 "lighten_deep": lighten_deep,
                 "spatial": spatial,
+                "expand_groups": expand_groups,
             }
         self._resubscribe()
 
@@ -145,6 +167,7 @@ class OptionalLights:
             brighten_deep=registration.get("brighten_deep"),
             lighten_deep=registration.get("lighten_deep"),
             spatial=registration.get("spatial"),
+            expand_groups=registration.get("expand_groups", False),
         )
         if dynamic_scene is not None:
             dynamic_scene.add_light(entity_id)

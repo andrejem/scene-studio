@@ -1,3 +1,4 @@
+# Modified by cmgrayb (2026): opt-in group expansion setting.
 # Modified by andrejem (2026): constants for per-light timing, saved scenes, room card, exclude
 # the music preset and gradient lamps.
 # Modified by bxjrke (2026): per-scene power actions for on/off-only lights.
@@ -48,6 +49,7 @@ ATTR_NAME = "name"
 ATTR_DYNAMIC = "dynamic"
 ATTR_EXCLUDE = "exclude"
 ATTR_KEEP_GROUPS = "keep_groups"
+ATTR_EXPAND_GROUPS = "expand_groups"
 ATTR_OPTIONAL = "optional"
 # Brightness per light in a scene: {entity_id: percent 1-100}, overrides the scene brightness
 ATTR_LIGHT_BRIGHTNESS = "light_brightness"

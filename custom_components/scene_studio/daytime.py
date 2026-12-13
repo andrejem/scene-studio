@@ -401,9 +401,12 @@ class Daytime:
             return
         lights = set(lights)
         for entity_id in list(lights):
-            lights.update(resolve_entity_ids(self.hass, entity_id))  # groups: their lights
+            lights.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
         for scene_id, follow in list(self._following.items()):
-            if lights & set(follow.lights):
+            followed = set(follow.lights)
+            for entity_id in follow.lights:
+                followed.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
+            if lights & followed:
                 self._stop_following(scene_id)
 
     @callback

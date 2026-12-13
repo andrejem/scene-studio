@@ -61,6 +61,10 @@
           "name": "Keep groups",
           "description": "Optional. Light groups that are controlled as one light (all members get the same color) instead of light by light."
         },
+        "expand_groups": {
+          "name": "Expand Hue rooms and groups",
+          "description": "Optional, default false. Control Hue room and zone lights and hidden-member HA groups individually. Keep groups takes precedence."
+        },
         "optional": {
           "name": "Optional lights",
           "description": "Optional. Lights that take part only if they are on when the scene starts. If one is turned on later while the scene is active, it joins the scene."
@@ -155,6 +159,10 @@
           "name": "Keep groups",
           "description": "Optional. Light groups that are controlled as one light (all members get the same color) instead of light by light."
         },
+        "expand_groups": {
+          "name": "Expand Hue rooms and groups",
+          "description": "Optional, default false. Control Hue room and zone lights and hidden-member HA groups individually. Keep groups takes precedence."
+        },
         "optional": {
           "name": "Optional lights",
           "description": "Optional. Lights that take part only if they are on when the scene starts. If one is turned on later while the scene is active, it joins the scene."
@@ -211,6 +219,10 @@
       "name": "Stop dynamic scenes for targets",
       "description": "Stops all dynamic scenes and music scenes that include any of the specified targets",
       "fields": {
+        "expand_groups": {
+          "name": "Expand Hue rooms and groups",
+          "description": "Optional, default false. Resolve Hue room and zone lights and hidden-member HA groups to their members."
+        },
         "targets": {
           "name": "Targets",
           "description": "Targets to stop all dynamic scenes for"
@@ -288,6 +300,10 @@
         "keep_groups": {
           "name": "Keep groups",
           "description": "Optional. Light groups that are controlled as one light (all members get the same color) instead of light by light."
+        },
+        "expand_groups": {
+          "name": "Expand Hue rooms and groups",
+          "description": "Optional, default false. Control Hue room and zone lights and hidden-member HA groups individually. Keep groups takes precedence."
         },
         "optional": {
           "name": "Optional lights",

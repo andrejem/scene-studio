@@ -1,3 +1,4 @@
+# Modified by cmgrayb (2026): apply per-light settings to expanded group members.
 # Modified by andrejem (2026): optional brightness per light (light_brightness), runtime presets,
 # gradient lamps get the preset colors as gradient (gradient.py), main and accent lights of music
 # scenes take their colors from their own part of the preset (roles, pools), soft fade (3.8) for
@@ -48,12 +49,12 @@ async def apply_light_power(hass, light_power, light_entity_ids):
     return remaining
 
 
-def _role_for(hass, entity_id, roles):
+def _role_for(hass, entity_id, roles, *, expand_groups=False):
     """Role of a light in a music scene (main / accent): its own or the one of a group it is part of."""
     role = roles.get(entity_id)
     if role is None:
         for key, value in roles.items():
-            if key != entity_id and entity_id in resolve_entity_ids(hass, key):
+            if key != entity_id and entity_id in resolve_entity_ids(hass, key, expand_groups=expand_groups):
                 return value
     return role
 
@@ -72,6 +73,7 @@ async def apply_preset(
     brighten_deep=None,
     lighten_deep=None,
     spatial=None,
+    expand_groups=False,
 ):
     preset_data = RUNTIME_PRESETS.get(preset_id)
     for preset in [] if preset_data else PRESET_DATA.get("presets", []):
@@ -112,16 +114,18 @@ async def apply_preset(
     if spatial and len(preset_colors) > 1 and runtime is not None:
         own = {}
         for entity_id in light_entity_ids if pools else ():
-            pool = pools.get(_role_for(hass, entity_id, roles))
+            pool = pools.get(_role_for(hass, entity_id, roles, expand_groups=expand_groups))
             if pool:
                 own[entity_id] = pool
-        placed = await runtime.room_plans.async_assign(preset_data, light_entity_ids, preset_colors, spatial, own)
+        options = {"expand_groups": True} if expand_groups else {}
+        placed = await runtime.room_plans.async_assign(preset_data, light_entity_ids, preset_colors, spatial, own, **options)
 
     tasks = []
 
     for index, entity_id in enumerate(light_entity_ids):
         light_params = {
-            "brightness": light_brightness_for(hass, entity_id, light_brightness, brightness),
+            "brightness": light_brightness_for(
+                hass, entity_id, light_brightness, brightness, expand_groups=expand_groups),
             "transition": transition,
             "entity_id": entity_id,
         }
@@ -131,7 +135,7 @@ async def apply_preset(
         if not hass_state:
             continue
 
-        role = _role_for(hass, entity_id, roles) if pools else None
+        role = _role_for(hass, entity_id, roles, expand_groups=expand_groups) if pools else None
         pool = pools.get(role)
         if entity_id in placed:
             next_color = placed[entity_id]["color"]

@@ -1,8 +1,12 @@
+# Modified by cmgrayb (2026): opt-in expansion of Hue and hidden-member groups.
 # Modified by andrejem (2026): filter_targets() for the exclude list, groups kept as one light
 # and segment lights. Brightness per light (light_brightness), 0 % = off when the scene starts.
 
+import logging
 import re
 from homeassistant.helpers import entity_registry, device_registry, area_registry
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def ensure_list(data):
@@ -19,15 +23,16 @@ def ensure_list(data):
 def member_entity_ids(entity):
     """Member entity IDs of a group light.
 
-    HA Group helpers publish their members as ``entity_id``; Zigbee2MQTT groups
-    publish ``group_entities`` with an mqtt config entry. ``keep_groups`` still
+    HA Group helpers and Hue rooms publish ``entity_id`` (a set for Hue);
+    Zigbee2MQTT groups publish ``group_entities``. ``keep_groups`` still
     decides whether a group is controlled as one light.
     """
     if entity is None:
         return []
-    return ensure_list(
-        entity.attributes.get("entity_id") or entity.attributes.get("group_entities")
-    )
+    members = entity.attributes.get("entity_id") or entity.attributes.get("group_entities")
+    if isinstance(members, (set, frozenset)):
+        return sorted(members)
+    return ensure_list(members)
 
 
 def _is_implicitly_targetable(entity):
@@ -40,7 +45,7 @@ def _is_implicitly_targetable(entity):
     return entity.hidden_by is None and entity.disabled_by is None
 
 
-def resolve_targets(hass, entity_ids, device_ids, area_ids, floor_ids, label_ids):
+def resolve_targets(hass, entity_ids, device_ids, area_ids, floor_ids, label_ids, *, expand_groups=False):
     entity_reg = entity_registry.async_get(hass)
     device_reg = device_registry.async_get(hass)
     area_reg = area_registry.async_get(hass)
@@ -91,7 +96,7 @@ def resolve_targets(hass, entity_ids, device_ids, area_ids, floor_ids, label_ids
     #    This resolves any groups and also filters down to light entities only
     resolved_entity_ids = []
     for entity_id in entity_ids_to_process:
-        resolved_entity_ids.extend(resolve_entity_ids(hass, entity_id))
+        resolved_entity_ids.extend(resolve_entity_ids(hass, entity_id, expand_groups=expand_groups))
 
     # 6. Deduplicate all resolved entity_ids
     #    This is required, because we may have resolved multiple groups that share one or more members
@@ -100,28 +105,43 @@ def resolve_targets(hass, entity_ids, device_ids, area_ids, floor_ids, label_ids
     return resolved_entity_ids
 
 
-def resolve_entity_ids(hass, entity_id, depth=0):
+def resolve_entity_ids(hass, entity_id, depth=0, *, expand_groups=False, warn_missing=True, _seen=None):
     resolved_ids = []
 
     if not entity_id.startswith(("light", "group")):
         return resolved_ids
 
     # If you have groups nested 4+ layers deep, you should rethink your life choices
-    if depth > 4:
+    if depth > 4 or entity_id in (_seen or ()):
         return resolved_ids
 
     if entity := hass.states.get(entity_id):
+        seen = (_seen or frozenset()) | {entity_id}
         nested_entity_ids = member_entity_ids(entity)
 
         if not nested_entity_ids: # It's just a plain old light
+            if expand_groups and warn_missing and entity.attributes.get("is_hue_group"):
+                _LOGGER.warning("Hue group %s has no available members; controlling it as one light", entity_id)
             resolved_ids.append(entity_id)
 
-        elif entity.attributes.get("group_entities") and not entity.attributes.get("entity_id"):
+        elif (entity.attributes.get("group_entities") and not entity.attributes.get("entity_id")) or (
+            expand_groups and entity.attributes.get("is_hue_group")
+        ):
             # Zigbee2MQTT groups publish their members as group_entities and use an mqtt
             # config entry, not the group domain. Their membership is explicit, so expand
             # them like an HA group. keep_groups still re-collapses them in filter_targets().
+            if (expand_groups and entity.attributes.get("is_hue_group")
+                    and any(hass.states.get(member) is None for member in nested_entity_ids)):
+                if warn_missing:
+                    _LOGGER.warning("Hue group %s has unavailable members; controlling it as one light", entity_id)
+                return [entity_id]
             for nested_entity_id in nested_entity_ids:
-                resolved_ids.extend(resolve_entity_ids(hass, nested_entity_id, depth + 1))
+                resolved_ids.extend(resolve_entity_ids(
+                    hass, nested_entity_id, depth + 1, expand_groups=expand_groups, warn_missing=warn_missing, _seen=seen))
+            if expand_groups and entity.attributes.get("is_hue_group") and not resolved_ids:
+                if warn_missing:
+                    _LOGGER.warning("Hue group %s has no available members; controlling it as one light", entity_id)
+                resolved_ids.append(entity_id)
 
         else: # It's a group possibly pretending to be a light
             conf_entry = get_config_entry(hass, entity_id)
@@ -134,11 +154,13 @@ def resolve_entity_ids(hass, entity_id, depth=0):
                 else:
                     # It's a group
                     # noinspection PySimplifyBooleanCheck
-                    if conf_entry.options.get("hide_members", False) == False:
+                    if expand_groups or conf_entry.options.get("hide_members", False) == False:
                         # If hide_members is not enabled, we assume that the user uses this group to just organize multiple things
                         # Therefore, we do resolve them further
                         for nested_entity_id in nested_entity_ids:
-                            resolved_ids.extend(resolve_entity_ids(hass, nested_entity_id, depth + 1))
+                            resolved_ids.extend(resolve_entity_ids(
+                                hass, nested_entity_id, depth + 1, expand_groups=expand_groups,
+                                warn_missing=warn_missing, _seen=seen))
                     else:
                         # If hide_members is enabled, we assume that the user intended to have a single logical light
                         # consisting of multiple physical ones
@@ -147,7 +169,8 @@ def resolve_entity_ids(hass, entity_id, depth=0):
             else:
                 # If there is no config entry (e.g. YAML-configured group), continue resolving further
                 for nested_entity_id in nested_entity_ids:
-                    resolved_ids.extend(resolve_entity_ids(hass, nested_entity_id, depth + 1))
+                    resolved_ids.extend(resolve_entity_ids(
+                        hass, nested_entity_id, depth + 1, expand_groups=expand_groups, warn_missing=warn_missing, _seen=seen))
 
     return resolved_ids
 
@@ -166,7 +189,7 @@ def get_config_entry(hass, entity_id):
 SEGMENT_SUFFIX = re.compile(r"_segment_\d+$")
 
 
-def filter_targets(hass, light_entity_ids, explicit_entity_ids, exclude, keep_groups=None):
+def filter_targets(hass, light_entity_ids, explicit_entity_ids, exclude, keep_groups=None, *, expand_groups=False):
     """Remove excluded lights (groups are resolved to their members) and segment lights.
 
     Segment lights (e.g. Zigbee2MQTT/Govee ``light.x_segment_001``) are only kept when they were
@@ -177,22 +200,29 @@ def filter_targets(hass, light_entity_ids, explicit_entity_ids, exclude, keep_gr
     excluded = set()
     for entity_id in ensure_list(exclude):
         excluded.add(entity_id)
-        excluded.update(resolve_entity_ids(hass, entity_id))
+        excluded.update(resolve_entity_ids(hass, entity_id, expand_groups=expand_groups))
     explicit = set()
     for entity_id in ensure_list(explicit_entity_ids):
-        explicit.update(resolve_entity_ids(hass, entity_id))
+        explicit.update(resolve_entity_ids(hass, entity_id, expand_groups=expand_groups))
     result = [
         entity_id for entity_id in light_entity_ids
         if entity_id not in excluded
         and (entity_id in explicit or not SEGMENT_SUFFIX.search(entity_id))
     ]
+    kept_members = set()
     for group_id in ensure_list(keep_groups):
         if group_id in excluded or hass.states.get(group_id) is None:
             continue
-        members = set(resolve_entity_ids(hass, group_id))
+        members = set(resolve_entity_ids(hass, group_id, expand_groups=expand_groups))
+        if expand_groups and members & excluded:
+            continue
+        if expand_groups and members & kept_members:
+            _LOGGER.warning("Group %s overlaps another kept group; controlling its remaining lights individually", group_id)
+            continue
         result = [entity_id for entity_id in result if entity_id not in members]
         if group_id not in result:
             result.append(group_id)
+        kept_members.update(members)
     return result
 
 
@@ -200,7 +230,7 @@ def filter_targets(hass, light_entity_ids, explicit_entity_ids, exclude, keep_gr
 TARGET_KEYS = ("entity_id", "device_id", "area_id", "floor_id", "label_id")
 
 
-def lights_of_targets(hass, targets, exclude=None, keep_groups=None):
+def lights_of_targets(hass, targets, exclude=None, keep_groups=None, *, expand_groups=False):
     """The lights a target controls, with the same rules everywhere.
 
     ``targets`` is a target as Home Assistant writes it. Since Home Assistant 2026.11 it can hold an
@@ -211,18 +241,19 @@ def lights_of_targets(hass, targets, exclude=None, keep_groups=None):
     """
     targets = targets or {}
     entity_ids = ensure_list(targets.get("entity_id"))
-    lights = resolve_targets(hass, *(ensure_list(targets.get(key)) for key in TARGET_KEYS))
+    lights = resolve_targets(
+        hass, *(ensure_list(targets.get(key)) for key in TARGET_KEYS), expand_groups=expand_groups)
     excluded = ensure_list(exclude)
     block = targets.get("exclude")
     if isinstance(block, dict) and any(block.get(key) for key in TARGET_KEYS):
         # the excluded groups themselves too, so a group in keep_groups is not added back
         excluded = excluded + ensure_list(block.get("entity_id")) + resolve_targets(
-            hass, *(ensure_list(block.get(key)) for key in TARGET_KEYS)
+            hass, *(ensure_list(block.get(key)) for key in TARGET_KEYS), expand_groups=expand_groups
         )
-    return filter_targets(hass, lights, entity_ids, excluded, keep_groups)
+    return filter_targets(hass, lights, entity_ids, excluded, keep_groups, expand_groups=expand_groups)
 
 
-def light_percent_for(hass, entity_id, light_brightness):
+def light_percent_for(hass, entity_id, light_brightness, *, expand_groups=False):
     """Percent from ``light_brightness`` for one light, or None when it has no own value.
 
     A light inside a group that has a value uses the group's value; a group without own value
@@ -233,7 +264,7 @@ def light_percent_for(hass, entity_id, light_brightness):
     percent = light_brightness.get(entity_id)
     if percent is None:
         for key, value in light_brightness.items():
-            if key != entity_id and entity_id in resolve_entity_ids(hass, key):
+            if key != entity_id and entity_id in resolve_entity_ids(hass, key, expand_groups=expand_groups):
                 percent = value
                 break
     if percent is None:
@@ -245,23 +276,23 @@ def light_percent_for(hass, entity_id, light_brightness):
     return None if percent is None else float(percent)
 
 
-def light_brightness_for(hass, entity_id, light_brightness, default):
+def light_brightness_for(hass, entity_id, light_brightness, default, *, expand_groups=False):
     """Brightness (0-255) for one light: its own percent from ``light_brightness`` or the default.
 
     0 % means "off when the scene starts"; a light with 0 % that is turned on later (optional
     light, lamp mode) gets the default brightness.
     """
-    percent = light_percent_for(hass, entity_id, light_brightness)
+    percent = light_percent_for(hass, entity_id, light_brightness, expand_groups=expand_groups)
     if percent is None or percent <= 0:
         return default
     return max(1, min(255, round(percent * 255 / 100)))
 
 
-def split_off(hass, light_entity_ids, light_brightness):
+def split_off(hass, light_entity_ids, light_brightness, *, expand_groups=False):
     """Split lights into (lights to turn on, lights with 0 % that the scene turns off)."""
     on, off = [], []
     for entity_id in light_entity_ids:
-        percent = light_percent_for(hass, entity_id, light_brightness)
+        percent = light_percent_for(hass, entity_id, light_brightness, expand_groups=expand_groups)
         (off if percent is not None and percent <= 0 else on).append(entity_id)
     return on, off
 
