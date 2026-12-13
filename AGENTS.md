@@ -28,6 +28,9 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     `apply_preset` sends them all preset colors as `gradient` over MQTT (option `gradient`, default true)
     Zigbee2MQTT reads gradient hex colors as **linear Wide RGB D65 without gamma** (and reports them
     in reverse order): `_hex()` converts xy the same way, never via `color_xy_to_RGB` (pale colors)
+  - `wled_gradient.py` - WLED segments as gradient lamps (experimental option `wled_gradients`, off by default,
+    read from `entry.options` on every call): the colors go to `/json/state` of the device (host of the WLED
+    config entry) as effect Palette; one color: effect Solid (`GradientLights.one_color_effect`, used by `presets.py`)
   - `music_scenes.py` - music scenes: saved scenes with the preset Music (`MUSIC_PRESET_ID`) take the
     colors of the album cover of a speaker. Colors live in `RUNTIME_PRESETS` (`file_utils.py`,
     `music_<scene id>`), which `apply_preset` checks first. Sessions per scene: snapshot of the lights,

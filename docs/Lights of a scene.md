@@ -103,6 +103,56 @@ other lamp.
 The colors of the gradient are exactly the colors of the preset, as saturated as on the other lamps.
 (Up to 3.3, gradients came out pale: Zigbee2MQTT reads gradient colors without the usual sRGB gamma.)
 
+### WLED strips
+
+> **Experimental, off by default.** Turn it on under *Settings → Devices & services → Scene Studio →
+> Configure → Experimental: gradients on WLED*. It takes effect with the next scene, no restart needed.
+> Feedback from real strips is welcome in the issues.
+
+With this option, segments of [WLED](https://kno.wled.ge/) strips (the light entities of the WLED
+integration) are gradient lamps too. The light entity of WLED sets only the first of the three color
+slots of a segment, so Scene Studio sends the colors to the WLED JSON API of the device, at the host of
+its WLED integration (only while that integration is loaded). The segment gets the effect **Palette**
+with the palette **\* Color Gradient**, which blends its three color slots along the strip:
+
+- **Colors:** up to three. Like on other gradient lamps the strip starts with the color the lamp
+  would get, so it changes with every step of a dynamic scene. From the colors a gradient lamp gets
+  (up to five, from that color on) it adds the two that differ most from it and from each other, so
+  similar colors do not merge into one long piece of the strip; a color the preset repeats counts once. A preset with two colors fills the middle slot
+  with their blend. A strip placed on the [room canvas](Room%20canvas.md) keeps the colors of its
+  place, from start to end.
+- **Sliders:** the palette stands still, along the strip (rotation 0), shown once without blending back
+  to its first color at the end (size 120 of 255: the effect would otherwise wrap the last part of
+  the palette back to the start). They are set every time, because a segment keeps the sliders of
+  earlier effects.
+- **Brightness, on and transition:** as in the WLED integration. A device with several segments (or
+  with the WLED option *keep main light*) has a main light: each segment gets its own brightness and is
+  switched on, the device stays as the main light has it. Without one, the scene switches the device on,
+  its brightness is the brightness of the whole device and the segment is at full brightness. The
+  transition of the scene is used for this change only.
+- **One color:** a preset whose colors are all the same switches a segment to the effect **Solid**
+  through the WLED integration, so the gradient of the last scene does not stay around the new color.
+  This also happens with `gradient: false`, and when a [music scene](Music%20scenes.md) gives the
+  lights back their state from before (a segment with an effect rule gets its effect from before
+  instead, unless that was the gradient). A segment that was off before the music goes off with the
+  music's gradient and shows it again when it is turned on without a scene. Deep colors apply as on
+  other lights; [soft fade](Soft%20fade.md) applies once the segment shows Solid (the switch from a
+  gradient to Solid itself is not faded).
+- **Fallback:** if WLED cannot be reached, the segment gets its one color through the WLED integration
+  instead (logged once per device). Requests go to a device one after another; when one fails, the
+  other segments of that device get their one color right away. An unavailable segment gets no
+  gradient.
+
+A WLED preset or an effect chosen for the light ([WLED presets](#wled-presets),
+[Effects of a light](#effects-of-a-light)) still wins over the gradient. The main light of a strip
+(brightness only) is not a gradient lamp. With the option turned off, WLED segments get one color as
+before; a segment that still shows the Palette effect of an earlier gradient keeps it until it is set
+to another effect (e.g. Solid in WLED, or an effect chosen for the light).
+
+Without the option, a strip split into several segments in WLED shows the preset as well: every
+segment is a light of its own and gets its own color of the preset (on the room canvas in the order
+of the strip). That gives steps instead of a smooth gradient, but with the colors of the preset.
+
 ## Effects of a light
 
 A lamp can show its own **effect** instead of the colors of the preset, e.g. a Nanoleaf, Govee or

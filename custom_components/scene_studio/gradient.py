@@ -5,13 +5,19 @@
 # Zigbee2MQTT reads the hex colors of a gradient as linear "Wide RGB D65" values, without the sRGB
 # gamma of normal colors: the colors are converted the same way, so the lamp gets exactly the xy of
 # the preset (with the usual sRGB conversion they came out pale, almost white).
+# Modified by firepinn (2026): segments of WLED strips are gradient lamps too (wled_gradient.py), with
+# the experimental option wled_gradients on (#37).
 
 import json
 import logging
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+
+from . import wled_gradient
+from .const import CONF_WLED_GRADIENTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,12 +53,14 @@ def gradient_colors(preset_colors, first_color) -> list:
 
 
 class GradientLights:
-    """Finds gradient lamps in Zigbee2MQTT and sends gradients to them."""
+    """Finds gradient lamps in Zigbee2MQTT and sends gradients to them (and to WLED segments)."""
 
-    def __init__(self, hass: HomeAssistant):
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry):
         self.hass = hass
+        self._entry = entry  # its options are read on every call: a change needs no reload
         self._devices: dict[str, str] = {}  # ieee address -> MQTT topic of the device
         self._lights: dict[str, str] = {}  # light entity_id -> MQTT topic
+        self._wled = wled_gradient.WledGradients(hass)
         self._unsub = None
 
     async def async_start(self):
@@ -114,15 +122,37 @@ class GradientLights:
         if lights:
             _LOGGER.debug("Gradient lights: %s", ", ".join(sorted(lights)))
 
+    def _wled_segment(self, entity_id: str):
+        """The WLED segment of the light (wled_gradient.segment_of), only with the experimental option on."""
+        if not self._entry.options.get(CONF_WLED_GRADIENTS, False):
+            return None
+        return wled_gradient.segment_of(self.hass, entity_id)
+
     def is_gradient(self, entity_id: str) -> bool:
-        return entity_id in self._lights
+        return entity_id in self._lights or self._wled_segment(entity_id) is not None
+
+    def gradient_effect(self, entity_id: str) -> str | None:
+        """The effect a gradient lamp shows its gradient with (WLED segments: Palette), None if none."""
+        if entity_id in self._lights or self._wled_segment(entity_id) is None:
+            return None
+        return wled_gradient.FX_PALETTE_NAME
+
+    def one_color_effect(self, entity_id: str, state) -> str | None:
+        """The effect a gradient lamp needs for one color, None if none: a WLED segment showing a
+        gradient (or another effect) is switched to Solid, so the gradient of the last scene does not
+        stay around the new color."""
+        if entity_id in self._lights or state is None or state.attributes.get("effect") == wled_gradient.FX_SOLID:
+            return None
+        return wled_gradient.FX_SOLID if self._wled_segment(entity_id) is not None else None
 
     def register(self, entity_id: str, topic: str):
         """Mainly for tests: treat a light as gradient lamp with this MQTT topic."""
         self._lights[entity_id] = topic
 
-    async def async_apply(self, entity_id: str, colors, brightness, transition) -> bool:
+    async def async_apply(self, entity_id: str, colors, brightness, transition, ordered=False) -> bool:
         """Send a gradient to the lamp. False if the lamp is no gradient lamp or MQTT failed."""
+        if entity_id not in self._lights and (segment := self._wled_segment(entity_id)) is not None:
+            return await self._wled.async_apply(entity_id, segment, colors, brightness, transition, ordered)
         topic = self._lights.get(entity_id)
         if topic is None or not colors:
             return False

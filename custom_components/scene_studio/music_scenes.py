@@ -3,6 +3,9 @@
 # activates it - until a cover is known nothing changes. It can also start by itself when music
 # starts. When the music stops (or moves on to another room), the lights return to their state before.
 # Covers are downloaded with a size limit; certificates are only skipped for Home Assistant itself.
+# Modified by firepinn (2026): restoring the lights switches WLED segments that show a gradient to Solid
+# (option wled_gradients, GradientLights.one_color_effect), except lights whose effect rules restored a
+# non-gradient effect from before (_end_rule_effects returns them).
 
 from __future__ import annotations
 
@@ -46,6 +49,7 @@ from .const import (
     SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS,
 )
 from .file_utils import PRESET_DATA, RUNTIME_PRESETS
+from .data import find_data
 from .presets import apply_preset, is_onoff_light
 from .saved_scenes import build_service_call
 from .cover_rules import group_of, lamp_colors, match
@@ -706,18 +710,28 @@ class MusicScenes:
                 await self.hass.services.async_call("light", "turn_on", data, blocking=False)
             session.fx[entity_id] = action
 
-    async def _end_rule_effects(self, session: MusicSession, entity_ids: list) -> None:
+    async def _end_rule_effects(self, session: MusicSession, entity_ids: list) -> set:
         """These lights go back to plain colors: the effect from before the first rule returns
-        (for WLED e.g. "Solid"), else the standard "off" where the light knows it."""
+        (for WLED e.g. "Solid"), else the standard "off" where the light knows it.
+
+        The gradient effect of a gradient lamp (WLED Palette, option wled_gradients) is not given back:
+        the music may have shown its gradient before the rule, and the caller sets the effect itself
+        (the scene, or Solid when the lights are restored). Returns the lights that got an effect back."""
+        runtime = find_data(self.hass)
+        restored = set()
         for entity_id in entity_ids:
             session.fx.pop(entity_id, None)
             before = session.fx_before.pop(entity_id, None)
             state = self.hass.states.get(entity_id)
             effects = (state.attributes.get("effect_list") or []) if state is not None else []
             effect = before if before in effects else (EFFECT_OFF if EFFECT_OFF in effects else None)
+            if runtime is not None and effect is not None and effect == runtime.gradient.gradient_effect(entity_id):
+                effect = None
             if effect is not None and self._is_on(entity_id):
                 await self.hass.services.async_call(
                     "light", "turn_on", {"entity_id": entity_id, "effect": effect}, blocking=False)
+                restored.add(entity_id)
+        return restored
 
     async def async_adhoc_preset(self, targets: dict) -> str | None:
         """Preset "Music" applied directly (presets tab, automations): the current cover of the
@@ -902,8 +916,9 @@ class MusicScenes:
                 DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS, {ATTR_TARGETS: {"entity_id": session.lights}},
                 blocking=True,
             )
-            await self._end_rule_effects(session, list(session.fx))
-            await self._restore(session.snapshot)
+            restored = await self._end_rule_effects(session, list(session.fx))
+            # lights of effect rules that got a (non-gradient) effect from before back: no Solid over it
+            await self._restore(session.snapshot, keep_effect=restored)
         finally:
             _INTERNAL.reset(token)
         _LOGGER.debug("Music scene %s ended, lights restored", scene_id)
@@ -1010,8 +1025,16 @@ class MusicScenes:
             }
         return snapshot
 
-    async def _restore(self, snapshot: dict[str, dict]):
+    async def _restore(self, snapshot: dict[str, dict], keep_effect=frozenset()):
         tasks = []
+        runtime = find_data(self.hass)
+
+        def one_color_effect(entity_id):
+            """Solid for a WLED segment that would keep the gradient of the music (wled_gradients)."""
+            if runtime is None or entity_id in keep_effect:
+                return None
+            return runtime.gradient.one_color_effect(entity_id, self.hass.states.get(entity_id))
+
         for entity_id, saved in snapshot.items():
             if is_onoff_light(self.hass.states.get(entity_id)):
                 if saved["on"] != self._is_on(entity_id):
@@ -1033,6 +1056,9 @@ class MusicScenes:
                 data["color_temp_kelvin"] = saved["color_temp_kelvin"]
             elif saved.get("xy_color"):
                 data["xy_color"] = saved["xy_color"]
+            # a WLED segment would keep the gradient of the music around the restored color
+            if (effect := one_color_effect(entity_id)) is not None:
+                data["effect"] = effect
             tasks.append(self.hass.services.async_call("light", "turn_on", data, blocking=True))
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)

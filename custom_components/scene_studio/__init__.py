@@ -12,6 +12,7 @@
 # The integration can be reloaded: everything that runs lives in entry.runtime_data (data.py).
 # activate_saved_scene marks the scene entity as activated (active tile).
 # Modified by bxjrke (2026): opt-in power actions for on/off-only lights at scene start.
+# Modified by firepinn (2026): gradient lamps get the config entry for the option wled_gradients.
 
 import contextvars
 import voluptuous as vol
@@ -670,7 +671,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SceneStudioConfigEntry) 
     dynamic_scenes = DynamicSceneManager()
     optional_lights = OptionalLights(hass, dynamic_scenes)
     music_scenes = MusicScenes(hass, saved_scenes, dynamic_scenes)
-    gradients = GradientLights(hass)
+    gradients = GradientLights(hass, entry)
     soft_fade = SoftFade(hass)
     await soft_fade.async_load()
     room_plans = RoomPlans(hass)
