@@ -477,15 +477,15 @@ export async function previewBrightness(hass: any, lightIds: Array<string>, bri:
 }
 
 /** Lights of these targets (same rules as the services), cached per targets. */
-export function useTargetLights(hass: any, targets: HaTargetSelectorValue, extra: {exclude?: Array<string>, keep_groups?: Array<string>} = {}): Array<string> {
+export function useTargetLights(hass: any, targets: HaTargetSelectorValue, extra: {exclude?: Array<string>, keep_groups?: Array<string>, expand_groups?: boolean} = {}): Array<string> {
     const [lights, setLights] = useState<Array<string>>([]);
-    const key = JSON.stringify([targets, extra.exclude ?? [], extra.keep_groups ?? []]);
+    const key = JSON.stringify([targets, extra.exclude ?? [], extra.keep_groups ?? [], extra.expand_groups ?? false]);
     useEffect(() => {
         if (!hasTargets(targets)) {
             setLights([]);
             return;
         }
-        hass.callWS({type: "scene_studio/resolve_targets", targets, exclude: extra.exclude ?? [], keep_groups: extra.keep_groups ?? []})
+        hass.callWS({type: "scene_studio/resolve_targets", targets, exclude: extra.exclude ?? [], keep_groups: extra.keep_groups ?? [], expand_groups: extra.expand_groups ?? false})
             .then((r: any) => setLights((r?.lights ?? []).map((l: any) => l.entity_id)))
             .catch(() => setLights([]));
     }, [key]); // eslint-disable-line react-hooks/exhaustive-deps

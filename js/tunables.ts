@@ -4,6 +4,7 @@
 import {HaTargetSelectorValue} from "./components/hass/selectors/HaTargetSelector";
 
 export const DEFAULT_TUNABLES = {
+    expandGroups: false,
     shuffle: false,
     smartShuffle: false,
     customBrightness: false,
@@ -104,6 +105,7 @@ export function tunablesToCall(presetId: string, targets: HaTargetSelectorValue,
         saturation: tun.saturation ? Math.round(tun.saturation) : undefined,
         brighten_deep: tun.brightenDeep ? true : undefined,
         lighten_deep: tun.lightenDeep ? Math.round(tun.lightenDeep) : undefined,
+        expand_groups: tun.expandGroups ? true : undefined,
     };
     let service: string;
 
@@ -150,6 +152,7 @@ export function sceneToTunables(scene: SavedScene): Tunables {
     tun.saturation = has("saturation") ? Number(scene.saturation) : 0;
     tun.brightenDeep = !!scene.brighten_deep;
     tun.lightenDeep = has("lighten_deep") ? Number(scene.lighten_deep) : 0;
+    tun.expandGroups = !!scene.expand_groups;
     tun.dynamic = !!scene.dynamic;
     if (scene.dynamic) {
         tun.dynamicPerLight = ["interval_min", "interval_max", "transition_min", "transition_max"].some(has);

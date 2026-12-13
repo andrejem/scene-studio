@@ -1,3 +1,4 @@
+# Modified by Copilot (2026): opt-in group expansion in target previews.
 # Modified by andrejem (2026): added scene_studio/get_saved_scenes and
 # scene_studio/resolve_targets (lights of a scene, for brightness per light) commands,
 # commands for presets created in the panel and replaced preset images (admin only),
@@ -271,6 +272,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
             vol.Required("targets"): dict,
             vol.Optional("exclude"): cv.entity_ids,
             vol.Optional("keep_groups"): cv.entity_ids,
+            vol.Optional("expand_groups"): cv.boolean,
             vol.Optional("optional"): cv.entity_ids,
         }
     )
@@ -278,8 +280,12 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
             hass, connection, msg
     ) -> None:
         """The lights a scene with these targets controls (same rules as the services)."""
-        lights = lights_of_targets(hass, msg["targets"], msg.get("exclude"), msg.get("keep_groups"))
-        base, _on, optional_ids = split_optional(hass, lights, msg.get("optional"), msg.get("keep_groups"))
+        expand = msg.get("expand_groups", False)
+        lights = lights_of_targets(hass, msg["targets"], msg.get("exclude"), msg.get("keep_groups"),
+                                   expand_groups=expand)
+        base, _on, optional_ids = split_optional(hass, lights, msg.get("optional"), msg.get("keep_groups"),
+                                                 expand_groups=expand, targets=msg["targets"],
+                                                 exclude=msg.get("exclude"))
         data = find_data(hass)
         gradients = data.gradient if data is not None else None
         result = []

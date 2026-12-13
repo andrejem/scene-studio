@@ -141,13 +141,14 @@ export const SceneEditor: React.FunctionComponent<{
             targets: targets,
             exclude: exclude,
             keep_groups: keepGroups,
+            expand_groups: tun.expandGroups,
             optional: optional
         }).then(result => {
             setSceneLights(result?.lights ?? []);
         }).catch(() => {
             setSceneLights([]);
         });
-    }, [open, targets, exclude, keepGroups, optional]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [open, targets, exclude, keepGroups, optional, tun.expandGroups]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // close with Escape
     useEffect(() => {
@@ -593,6 +594,9 @@ export const SceneEditor: React.FunctionComponent<{
                             </div>
 
                             <TargetField hass={hass} t={t} value={targets} onChange={setTargets}/>
+                            <SwitchRow label={t("expand_groups")} value={tun.expandGroups}
+                                       onChange={v => set("expandGroups", v)} className={"expand-groups"}/>
+                            {tun.expandGroups && <div className={"sp-secondary sp-small"}>{t("expand_groups_help")}</div>}
 
                             <BrightnessField
                                 t={t}

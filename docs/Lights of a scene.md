@@ -69,7 +69,7 @@ Studio's own and also works with older versions of Home Assistant.
 
 When lights come from an area, device, floor or label, Zigbee2MQTT/Govee segment lights
 (`*_segment_<n>`) are skipped, otherwise they would fight with their main light. Light groups of the
-area are resolved to their members. Lights and groups listed in `entity_id` are used as they are.
+area are resolved according to the group rules below. Explicitly selected segment lights are kept.
 
 ## Light groups as one light
 
@@ -83,6 +83,25 @@ HA Group helpers publish their members as `entity_id`; Zigbee2MQTT groups publis
 Zigbee2MQTT group spreads across its members. To control it as one light – one command to the
 group, one color – turn on **As one light** for the group under **Light groups** in the editor, or
 add it to `keep_groups` in a service call.
+
+### Hue rooms and zones
+
+Turn on **Expand Hue rooms and groups** in the scene editor or Presets tab to control the member
+lights of Hue Bridge rooms and zones individually, including when a Home Assistant area contains
+a Hue group. The option also expands HA group helpers with hidden members. It is off by default;
+groups explicitly marked **As one light** still stay together. The members are resolved when the
+scene starts, so later changes to the group take effect on the next activation. A Home Assistant
+area and a Hue room need not contain the same lights.
+
+In services set `expand_groups: true` for `apply_preset`, `start_dynamic_scene` or `save_scene`.
+If Hue does not report members, or a reported member has no state, Scene Studio logs a warning and controls the group as one
+light; this may overlap other lights selected separately. A multi-color preset can give different
+colors to the individual lights, but does not guarantee distinct colors, especially with shuffle.
+If two groups kept as one light overlap, the first is kept and the other group's remaining lights
+are controlled individually; Scene Studio logs a warning.
+An optional member of a kept group is controlled with that group, rather than individually, and
+Scene Studio logs a warning.
+If a member is excluded, the group is not kept as one light so that the excluded light is not touched.
 
 ## Gradient lamps
 

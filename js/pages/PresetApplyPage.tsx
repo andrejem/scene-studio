@@ -1,3 +1,4 @@
+// Modified by Copilot (2026): add an opt-in for expanding Hue groups.
 // Modified by andrejem (2026): per-light timing controls, saved scenes, English and German texts,
 // presets from photos (PhotoPresetDialog). Reworked into the "Presets" tab: lights to apply to with a
 // short summary, once / dynamic, brightness in percent, further options folded away, search and
@@ -14,7 +15,7 @@ import HaIcon from "../components/hass/building_blocks/HaIcon";
 import {Category, Preset} from "../types";
 import {Translate} from "../i18n";
 import {PhotoPresetDialog} from "../components/PhotoPresetDialog";
-import {BrightnessField, Collapsible, MoreOptions, DeepColorsField, SaturationField, Segmented, TargetField, previewBrightness, resetTunables, useTargetLights} from "../components/Controls";
+import {BrightnessField, Collapsible, MoreOptions, DeepColorsField, SaturationField, Segmented, SwitchRow, TargetField, previewBrightness, resetTunables, useTargetLights} from "../components/Controls";
 import {DAYTIME_PRESET_ID, DEFAULT_TUNABLES, MUSIC_PRESET_ID, SetTunable, Tunables, hasTargets, presetImage, targetSummary, tunablesToCall} from "../tunables";
 
 export const PresetApplyPage: React.FunctionComponent<{
@@ -35,6 +36,7 @@ export const PresetApplyPage: React.FunctionComponent<{
     onSaveAsScene
 }): React.JSX.Element => {
     const [targets, setTargets] = useLocalStorage<HaTargetSelectorValue>("scene_studio_apply_page_targets", {});
+    const [expandGroups, setExpandGroups] = useLocalStorage<boolean>("scene_studio_apply_page_expand_groups", false);
 
     // same storage keys as before, so the settings people chose stay
     const [shuffle, setShuffle] = useLocalStorage<boolean>("scene_studio_apply_page_shuffle", DEFAULT_TUNABLES.shuffle);
@@ -87,15 +89,15 @@ export const PresetApplyPage: React.FunctionComponent<{
             .catch(() => undefined);
     };
     const isAdmin = !!hass?.user?.is_admin;
-    const targetLights = useTargetLights(hass, targets);
+    const targetLights = useTargetLights(hass, targets, {expand_groups: expandGroups});
 
     const tun: Tunables = {
-        shuffle, smartShuffle, customBrightness, customBrightnessValue, saturation, brightenDeep, lightenDeep, customTransition, customTransitionValue,
+        expandGroups, shuffle, smartShuffle, customBrightness, customBrightnessValue, saturation, brightenDeep, lightenDeep, customTransition, customTransitionValue,
         dynamic, dynamicTransitionValue, dynamicIntervalValue, dynamicPerLight,
         dynamicIntervalMin, dynamicIntervalMax, dynamicTransitionMin, dynamicTransitionMax
     };
     const setters: {[K in keyof Tunables]: (v: any) => void} = {
-        shuffle: setShuffle, smartShuffle: setSmartShuffle,
+        expandGroups: setExpandGroups, shuffle: setShuffle, smartShuffle: setSmartShuffle,
         customBrightness: setCustomBrightness, customBrightnessValue: setCustomBrightnessValue, saturation: setSaturation,
         brightenDeep: setBrightenDeep, lightenDeep: setLightenDeep,
         customTransition: setCustomTransition, customTransitionValue: setCustomTransitionValue,
@@ -205,6 +207,8 @@ export const PresetApplyPage: React.FunctionComponent<{
                     setTargets(v);
                     setNotice("");
                 }}/>
+                <SwitchRow label={t("expand_groups")} value={expandGroups} onChange={setExpandGroups} className={"expand-groups"}/>
+                {expandGroups && <div className={"sp-secondary sp-small"}>{t("expand_groups_help")}</div>}
 
                 <Segmented
                     options={[{value: "once", label: t("mode_once")}, {value: "dynamic", label: t("mode_dynamic")}]}
