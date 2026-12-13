@@ -7,7 +7,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 
 from custom_components.scene_studio.util import light_percent_for
 
-from .test_custom_presets import setup, userdata  # noqa: F401  (fixture and helper)
+from .test_custom_presets import runtime, setup, userdata  # noqa: F401  (fixture and helper)
 
 PRESET = "940fd864-51e1-4761-95d3-75d4d68835ea"  # Arctic aurora
 
@@ -142,6 +142,130 @@ async def test_z2m_group_entities_from_an_area(hass: HomeAssistant, monkeypatch,
 async def test_z2m_group_member_brightness(hass: HomeAssistant, monkeypatch, userdata):
     await _home(hass, monkeypatch)
     assert light_percent_for(hass, "light.z2m_ceilings", {"light.office_ceiling": 40}) == 40
+
+
+async def test_hue_group_and_area_expand_on_request(hass: HomeAssistant, monkeypatch, userdata, hass_ws_client):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    calls, areas, _devices, _night = await _home(hass, monkeypatch)
+    hue = MockConfigEntry(domain="hue")
+    hue.add_to_hass(hass)
+    area = areas.async_get_area_by_name("office")
+    registry = er.async_get(hass)
+    group = registry.async_get_or_create("light", "hue", "room", config_entry=hue,
+                                         suggested_object_id="hue_room")
+    registry.async_update_entity(group.entity_id, area_id=area.id)
+    hass.states.async_set(group.entity_id, "on", {
+        "supported_color_modes": ["xy"], "color_mode": "xy", "is_hue_group": True,
+        "entity_id": ["light.office_ceiling", "light.office_lamp"],
+    })
+
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}) == [group.entity_id]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True) == [
+        "light.office_ceiling", "light.office_lamp"]
+    assert len({tuple(c["xy_color"]) for c in calls}) == 2
+    assert await _lit(hass, calls, {"area_id": area.id}, expand_groups=True) == [
+        "light.office_ceiling", "light.office_lamp"]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True,
+                      keep_groups=[group.entity_id]) == [group.entity_id]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True,
+                      keep_groups=[group.entity_id], exclude=["light.office_lamp"]) == ["light.office_ceiling"]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True,
+                      light_brightness={group.entity_id: 40}) == ["light.office_ceiling", "light.office_lamp"]
+    assert all(call["brightness"] == 102 for call in calls)
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True,
+                      optional=[group.entity_id], exclude=["light.office_lamp"]) == ["light.office_ceiling"]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id,
+                                    "exclude": {"entity_id": "light.office_lamp"}}, expand_groups=True,
+                      optional=[group.entity_id], keep_groups=[group.entity_id]) == ["light.office_ceiling"]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True,
+                      optional=["light.office_lamp"], keep_groups=[group.entity_id]) == [group.entity_id]
+    assert await _lit(hass, calls, {"entity_id": [group.entity_id, "light.z2m_ceilings"]},
+                      expand_groups=True, keep_groups=[group.entity_id, "light.z2m_ceilings"]) == [
+        "light.hallway_ceiling", group.entity_id]
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "scene_studio/resolve_targets",
+                                    "targets": {"area_id": area.id}, "expand_groups": True})
+    lights = (await client.receive_json())["result"]["lights"]
+    assert sorted(light["entity_id"] for light in lights) == [
+        "light.office_ceiling", "light.office_lamp"]
+
+    music = runtime(hass).music_scenes
+    player_areas = []
+    monkeypatch.setattr(music, "player_in_area", lambda area_id: player_areas.append(area_id))
+    registry.async_update_entity(group.entity_id, area_id=None)
+    await music.async_adhoc_preset({"entity_id": group.entity_id})
+    assert player_areas == []
+    await music.async_adhoc_preset({"entity_id": group.entity_id}, expand_groups=True)
+    assert player_areas == [area.id]
+    registry.async_update_entity(group.entity_id, area_id=area.id)
+
+    saved = await hass.services.async_call("scene_studio", "save_scene", {
+        "name": "Hue room", "preset_id": PRESET, "targets": {"entity_id": group.entity_id},
+        "expand_groups": True,
+    }, blocking=True, return_response=True)
+    assert saved["scene"]["expand_groups"] is True
+    calls.clear()
+    await hass.services.async_call("scene", "turn_on", {"entity_id": "scene.hue_room"}, blocking=True)
+    await hass.async_block_till_done()
+    assert sorted(call["entity_id"] for call in calls) == ["light.office_ceiling", "light.office_lamp"]
+    calls.clear()
+    await hass.services.async_call("scene_studio", "activate_saved_scene", {
+        "id": saved["scene"]["id"], "targets": {"entity_id": group.entity_id},
+    }, blocking=True)
+    await hass.async_block_till_done()
+    assert sorted(call["entity_id"] for call in calls) == ["light.office_ceiling", "light.office_lamp"]
+    assert set(runtime(hass).music_scenes._scene_lights(saved["scene"])) == {
+        "light.office_ceiling", "light.office_lamp"}
+
+    from custom_components.scene_studio.dynamic_scenes import DynamicScene
+    monkeypatch.setattr(DynamicScene, "start_loop", lambda self: None)
+    await hass.services.async_call("scene_studio", "start_dynamic_scene", {
+        "preset_id": PRESET, "targets": {"entity_id": group.entity_id}, "expand_groups": True,
+    }, blocking=True, return_response=True)
+    scene = runtime(hass).dynamic_scenes.get_all()[0]
+    assert set(scene.parameters["light_entity_ids"]) == {"light.office_ceiling", "light.office_lamp"}
+    await hass.services.async_call("scene_studio", "stop_dynamic_scenes_for_targets", {
+        "targets": {"entity_id": "light.office_lamp"},
+    }, blocking=True)
+    assert not runtime(hass).dynamic_scenes.get_all()
+    await hass.services.async_call("scene_studio", "start_dynamic_scene", {
+        "preset_id": PRESET, "targets": {"entity_id": group.entity_id},
+    }, blocking=True, return_response=True)
+    await hass.services.async_call("scene_studio", "stop_dynamic_scenes_for_targets", {
+        "targets": {"entity_id": "light.office_lamp"},
+    }, blocking=True)
+    assert not runtime(hass).dynamic_scenes.get_all()
+
+
+async def test_expand_hidden_group_and_missing_hue_members(hass: HomeAssistant, monkeypatch, userdata, caplog):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    calls, _areas, _devices, _night = await _home(hass, monkeypatch)
+    entry = MockConfigEntry(domain="group", options={"hide_members": True})
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    group = registry.async_get_or_create("light", "group", "hidden_members", config_entry=entry,
+                                         suggested_object_id="hidden_members")
+    attrs = {"supported_color_modes": ["xy"], "color_mode": "xy",
+             "entity_id": ["light.office_ceiling", "light.office_lamp"]}
+    hass.states.async_set(group.entity_id, "on", attrs)
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}) == [group.entity_id]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True) == [
+        "light.office_ceiling", "light.office_lamp"]
+
+    hass.states.async_set("light.hue_empty", "on", {
+        "supported_color_modes": ["xy"], "color_mode": "xy", "is_hue_group": True, "entity_id": [],
+    })
+    assert await _lit(hass, calls, {"entity_id": "light.hue_empty"}, expand_groups=True) == ["light.hue_empty"]
+    assert "Hue group light.hue_empty has no available members" in caplog.text
+    hass.states.async_set("light.hue_incomplete", "on", {
+        "supported_color_modes": ["xy"], "color_mode": "xy", "is_hue_group": True,
+        "entity_id": ["light.office_ceiling", "light.missing"],
+    })
+    assert await _lit(hass, calls, {"entity_id": "light.hue_incomplete"}, expand_groups=True) == ["light.hue_incomplete"]
+    assert "Hue group light.hue_incomplete has unavailable members" in caplog.text
 
 
 async def test_hidden_and_disabled_entities_are_not_implicitly_targeted(hass: HomeAssistant, monkeypatch, userdata):

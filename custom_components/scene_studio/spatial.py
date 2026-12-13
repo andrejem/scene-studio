@@ -111,7 +111,7 @@ class RoomPlans:
         await self._async_save()
         return True
 
-    def place_of(self, entity_id: str) -> dict | None:
+    def place_of(self, entity_id: str, *, expand_groups: bool = False) -> dict | None:
         """Place of a light with the "aspect" of its plan: its own place, or the one of a group it
         belongs to (or that it consists of)."""
         for plan in self._plans.values():
@@ -120,10 +120,10 @@ class RoomPlans:
                 return {**place, "aspect": plan.get("aspect", DEFAULT_ASPECT)}
         for plan in self._plans.values():
             for key, place in plan["lights"].items():
-                if entity_id in resolve_entity_ids(self.hass, key):
+                if entity_id in resolve_entity_ids(self.hass, key, expand_groups=expand_groups):
                     return {**place, "aspect": plan.get("aspect", DEFAULT_ASPECT)}
-        members = [m for m in resolve_entity_ids(self.hass, entity_id) if m != entity_id]
-        places = [p for p in (self.place_of(m) for m in members) if p is not None]
+        members = [m for m in resolve_entity_ids(self.hass, entity_id, expand_groups=expand_groups) if m != entity_id]
+        places = [p for p in (self.place_of(m, expand_groups=expand_groups) for m in members) if p is not None]
         if places:
             # a group used as one light sits in the middle of its lights
             return {
@@ -133,12 +133,13 @@ class RoomPlans:
             }
         return None
 
-    async def async_assign(self, preset: dict, entity_ids: list, colors: list, spatial: dict, own: dict | None = None) -> dict:
+    async def async_assign(self, preset: dict, entity_ids: list, colors: list, spatial: dict,
+                           own: dict | None = None, *, expand_groups: bool = False) -> dict:
         """Colors by place for the lights of a scene that have one, see assign(). The picture is laid
         over every plan in its own format."""
         by_aspect: dict = {}
         for entity_id in entity_ids:
-            place = self.place_of(entity_id)
+            place = self.place_of(entity_id, expand_groups=expand_groups)
             if place is not None:
                 by_aspect.setdefault(place["aspect"], {})[entity_id] = place
         if not by_aspect:

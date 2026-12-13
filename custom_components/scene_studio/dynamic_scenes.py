@@ -1,3 +1,4 @@
+# Modified by Copilot (2026): retain group expansion settings in dynamic scenes.
 # Modified by andrejem (2026): added optional per-light timing with randomized
 # interval and transition ranges. Without those ranges the behavior is unchanged.
 # add_light()/remove_light() let single lights join or leave a running scene.
@@ -90,6 +91,7 @@ class DynamicScene:
                 brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
                 lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
                 spatial=self.parameters.get(ATTR_SPATIAL),
+                expand_groups=self.parameters.get(ATTR_EXPAND_GROUPS, False),
             )
             run_count += 1
 
@@ -113,6 +115,7 @@ class DynamicScene:
                 brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
                 lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
                 spatial=self.parameters.get(ATTR_SPATIAL),
+                expand_groups=self.parameters.get(ATTR_EXPAND_GROUPS, False),
         )
 
         # Afterwards, every light runs on its own schedule
@@ -163,6 +166,7 @@ class DynamicScene:
                 brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
                 lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
                 spatial=self.parameters.get(ATTR_SPATIAL),
+                expand_groups=self.parameters.get(ATTR_EXPAND_GROUPS, False),
             )
 
     def _start_light_loop(self, entity_id):

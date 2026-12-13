@@ -51,6 +51,7 @@ from .const import (
 from .file_utils import PRESET_DATA, RUNTIME_PRESETS
 from .data import find_data
 from .presets import apply_preset, is_onoff_light
+from .optional_lights import split_optional
 from .saved_scenes import build_service_call
 from .cover_rules import group_of, lamp_colors, match
 from .wled import apply_light_presets, is_wled
@@ -345,14 +346,15 @@ class MusicScenes:
         return sorted(found)[0][1] if found else None
 
     def _scene_lights(self, scene: dict) -> list[str]:
+        targets = scene.get(ATTR_TARGETS) or {}
         lights = lights_of_targets(
-            self.hass, scene.get(ATTR_TARGETS) or {}, scene.get(ATTR_EXCLUDE), scene.get(ATTR_KEEP_GROUPS)
+            self.hass, targets, scene.get(ATTR_EXCLUDE), scene.get(ATTR_KEEP_GROUPS),
+            expand_groups=scene.get("expand_groups", False),
         )
-        for entity_id in ensure_list(scene.get(ATTR_OPTIONAL)):
-            for resolved in resolve_entity_ids(self.hass, entity_id):
-                if resolved not in lights:
-                    lights.append(resolved)
-        return lights
+        base, _on, optional = split_optional(
+            self.hass, lights, scene.get(ATTR_OPTIONAL), scene.get(ATTR_KEEP_GROUPS),
+            expand_groups=scene.get("expand_groups", False), targets=targets, exclude=scene.get(ATTR_EXCLUDE))
+        return list(dict.fromkeys(base + optional))
 
     def _is_on(self, entity_id: str) -> bool:
         state = self.hass.states.get(entity_id)
@@ -733,10 +735,10 @@ class MusicScenes:
                 restored.add(entity_id)
         return restored
 
-    async def async_adhoc_preset(self, targets: dict) -> str | None:
+    async def async_adhoc_preset(self, targets: dict, *, expand_groups: bool = False) -> str | None:
         """Preset "Music" applied directly (presets tab, automations): the current cover of the
         speaker in the room of these lights. None if no music is playing there."""
-        lights = lights_of_targets(self.hass, targets)
+        lights = lights_of_targets(self.hass, targets, expand_groups=expand_groups)
         areas = ensure_list(targets.get("area_id")) or [a for a in (self._entity_area(l) for l in lights) if a]
         for area in dict.fromkeys(areas):
             player = self.player_in_area(area)
@@ -930,15 +932,21 @@ class MusicScenes:
             return
         lights = set(light_entity_ids)
         for entity_id in list(lights):
-            lights.update(resolve_entity_ids(self.hass, entity_id))
+            lights.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
         for scene_id, session in list(self.sessions.items()):
-            if lights & set(session.lights):
+            session_lights = set(session.lights)
+            for entity_id in session.lights:
+                session_lights.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
+            if lights & session_lights:
                 self._dismissed.add(scene_id)
                 self._drop(scene_id)
                 self._stop_loop(scene_id)
         for scene_id in list(self._sleeping):
             scene = self.store.get(scene_id)
-            if scene is None or lights & set(self._scene_lights(scene)):
+            scene_lights = set() if scene is None else set(self._scene_lights(scene))
+            for entity_id in list(scene_lights):
+                scene_lights.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
+            if scene is None or lights & scene_lights:
                 self._wake_cancel(scene_id)
 
     @callback
@@ -981,7 +989,7 @@ class MusicScenes:
             if self.also_release:
                 members = set(lights)
                 for entity_id in lights:
-                    members.update(resolve_entity_ids(self.hass, entity_id))
+                    members.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
                 self.also_release(members)
 
     def _stop_loop(self, scene_id: str) -> None:
@@ -1012,7 +1020,8 @@ class MusicScenes:
             if state is None:
                 continue
             if is_onoff_light(state) and entity_id not in power and light_percent_for(
-                self.hass, entity_id, scene.get(ATTR_LIGHT_BRIGHTNESS)
+                self.hass, entity_id, scene.get(ATTR_LIGHT_BRIGHTNESS),
+                expand_groups=scene.get("expand_groups", False),
             ) != 0:
                 continue  # An unchanged on/off light should not be switched during restoration.
             attrs = state.attributes

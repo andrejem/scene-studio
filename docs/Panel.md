@@ -48,6 +48,8 @@ side panel; on phones the room chips are on top and the editor fills the screen.
 
 - **Apply to** – the lights the presets are applied to: areas, devices, lights, floors or labels.
   The line shows a short summary; tap it to change the lights.
+- **Expand Hue rooms and groups** – optionally control the individual lights in Hue rooms and
+  zones, or in HA groups with hidden members. See [Lights of a scene](Lights%20of%20a%20scene.md#hue-rooms-and-zones).
 - **Once / Dynamic** – apply the colors once, or start a dynamic scene that keeps changing them.
 - **Color intensity** – below the brightness: to the left paler, to the right more vivid, in the
   middle *as in preset*. Works on every tap and is taken over by **Save as scene**
@@ -88,6 +90,7 @@ so a scene can be read at a glance.
 | **Name** | Name of the scene and its scene entity. A new scene is named after room and preset (*Bedroom Relax*) until you type a name |
 | **Room** | Area of the scene entity (admins). Same as setting the area in the entity settings |
 | **Apply to** | The lights of the scene |
+| **Expand Hue rooms and groups** | Resolve supported groups to their member lights; off by default |
 | **Brightness**, **Once / Dynamic** | As in the presets tab |
 
 | Section | Content |

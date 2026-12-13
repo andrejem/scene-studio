@@ -33,6 +33,7 @@ SCENE_SETTING_KEYS = (
     "brighten_deep",
     "lighten_deep",
     "keep_groups",
+    "expand_groups",
     "optional",
     "light_brightness",
     "light_power",

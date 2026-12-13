@@ -3,7 +3,9 @@
 All services are in the domain `scene_studio`. `targets` takes the usual Home Assistant target
 (`entity_id`, `device_id`, `area_id`, `floor_id`, `label_id`), also with an `exclude` block as the
 target picker of Home Assistant 2026.11 writes it ([Lights of a scene](Lights%20of%20a%20scene.md));
-light groups are resolved to their members unless they are listed in `keep_groups`. Preset IDs are listed in the
+HA and Zigbee2MQTT groups are normally resolved to their members; `expand_groups` additionally
+expands Hue rooms/zones and HA groups with hidden members. Groups in `keep_groups` stay together.
+See [Lights of a scene](Lights%20of%20a%20scene.md#hue-rooms-and-zones). Preset IDs are listed in the
 [preset overview](../custom_components/scene_studio/assets/Readme.md); IDs of presets made in the
 panel are shown in `userdata/custom/presets.json`.
 Hidden presets (no longer shown in the panel) keep working with their ID.
@@ -27,6 +29,7 @@ Applies a preset once.
 | `smart_shuffle` | | Shuffle so that neighbouring colors blend smoothly ([details](Smart%20Shuffle.md)) |
 | `exclude` | | Lights to leave out ([details](Lights%20of%20a%20scene.md)) |
 | `keep_groups` | | Light groups controlled as one light |
+| `expand_groups` | | Expand Hue rooms/zones and HA groups with hidden members; default false |
 | `optional` | | Lights that take part only if they are on |
 | `light_brightness` | | Brightness in percent per light, e.g. `{light.strip: 20}`; 0 = off at the start |
 | `light_power` | | Per-light action at the start for on/off-only lights, e.g. `{light.plug: "on"}`. Use `"on"` or `"off"`. Omit a light to leave its state unchanged. [Details](Lights%20of%20a%20scene.md#plugs-and-onoff-lights) |
@@ -49,14 +52,14 @@ Starts a loop that applies the preset with smart shuffled colors again and again
 | `transition` | | Transition of a color change in seconds |
 | `interval_min`, `interval_max` | | Per-light timing: every light waits a random time in this range ([details](Per-light%20timing.md)) |
 | `transition_min`, `transition_max` | | Per-light timing: random transition in this range |
-| `exclude`, `keep_groups`, `optional`, `light_brightness`, `light_power`, `light_effects`, `light_presets`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep`, `spatial` | | as for `apply_preset`. Power actions, effects and WLED presets are set once at the start. |
+| `exclude`, `keep_groups`, `expand_groups`, `optional`, `light_brightness`, `light_power`, `light_effects`, `light_presets`, `gradient`, `saturation`, `brighten_deep`, `lighten_deep`, `spatial` | | as for `apply_preset`. Power actions, effects and WLED presets are set once at the start. |
 
 ### `stop_dynamic_scene`, `stop_dynamic_scenes_for_targets`, `stop_all_dynamic_scenes`
 
 | Service | Fields |
 |---|---|
 | `stop_dynamic_scene` | `id` – ID of the running dynamic scene (see `get_dynamic_scenes`) |
-| `stop_dynamic_scenes_for_targets` | `targets` – stops every dynamic scene that uses one of these lights |
+| `stop_dynamic_scenes_for_targets` | `targets` – stops every dynamic scene that uses one of these lights; `expand_groups` optionally resolves Hue and hidden-member HA groups |
 | `stop_all_dynamic_scenes` | – |
 
 All three also end a [music scene](Music%20scenes.md) on these lights; the lights stay as they are.
