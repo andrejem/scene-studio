@@ -202,6 +202,12 @@ frontend types, lint and build). Once a week `.github/workflows/tests-latest-ha.
 against the newest Home Assistant release and beta; when it fails, a Home Assistant change affects
 Scene Studio – fix it before users update. When raising the pinned version in `requirements_test.txt`,
 keep the Python version in `tests.yml` in line with what that version needs.
+`.github/workflows/wled-check.yml` checks once a week (and on pull requests that touch
+`wled_gradient.py`) that the newest WLED release and its development branch still have what
+`wled_gradient.py` relies on: effect `FX_PALETTE` named `FX_PALETTE_NAME`, effect 0 `FX_SOLID`, palette
+`PAL_COLOR_GRADIENT` named `PAL_COLOR_GRADIENT_NAME`, and the JSON keys it sends
+(`.github/scripts/check_wled.py`, which reads the expected values from the module). When it fails, WLED
+changed: adapt `wled_gradient.py` before users update their strips.
 
 Everything else is tested in Home Assistant:
 

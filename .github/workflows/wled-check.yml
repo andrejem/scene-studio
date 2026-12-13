@@ -1,0 +1,41 @@
+name: WLED check
+
+# The experimental WLED gradients (wled_gradient.py) rely on WLED's effect and palette numbers and on
+# keys of its JSON API. Once a week this checks them against the newest WLED release and the current
+# development branch, so a change in WLED shows up before users update their strips.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 5 * * 1"
+  pull_request:
+    paths:
+      - custom_components/scene_studio/wled_gradient.py
+      - .github/scripts/check_wled.py
+      - .github/workflows/wled-check.yml
+
+jobs:
+  wled:
+    name: WLED (${{ matrix.channel }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [release, development]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Check out WLED
+        run: |
+          if [ "${{ matrix.channel }}" = "release" ]; then
+            ref=$(git ls-remote --tags https://github.com/wled/WLED | awk -F/ '{print $3}' \
+              | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            git clone --depth 1 --branch "$ref" https://github.com/wled/WLED wled
+          else
+            git clone --depth 1 https://github.com/wled/WLED wled
+          fi
+          git -C wled log -1 --format='WLED %D %h'
+      - name: Check
+        run: python .github/scripts/check_wled.py wled
