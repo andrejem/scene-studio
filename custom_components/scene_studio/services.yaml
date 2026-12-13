@@ -1,4 +1,5 @@
 # Modified by andrejem (2026): fields for per-light timing, saved scenes, exclude, keep_groups and optional.
+# Modified by firepinn (2026): the gradient fields name WLED segments (experimental option).
 apply_preset:
   name: "Apply preset"
   description: Apply a scene preset to specified light entities
@@ -96,7 +97,7 @@ apply_preset:
         object:
     gradient:
       name: "Gradient lamps"
-      description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
+      description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT, WLED segments with the experimental option) show all colors of the preset as a gradient. false: one color like any other lamp."
       selector:
         boolean:
     spatial:
@@ -264,7 +265,7 @@ start_dynamic_scene:
         object:
     gradient:
       name: "Gradient lamps"
-      description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
+      description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT, WLED segments with the experimental option) show all colors of the preset as a gradient. false: one color like any other lamp."
       selector:
         boolean:
     spatial:
@@ -474,7 +475,7 @@ save_scene:
         object:
     gradient:
       name: "Gradient lamps"
-      description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
+      description: "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT, WLED segments with the experimental option) show all colors of the preset as a gradient. false: one color like any other lamp."
       selector:
         boolean:
     spatial:

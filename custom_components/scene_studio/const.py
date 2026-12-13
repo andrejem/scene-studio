@@ -1,9 +1,13 @@
 # Modified by andrejem (2026): constants for per-light timing, saved scenes, room card, exclude
 # the music preset and gradient lamps.
 # Modified by bxjrke (2026): per-scene power actions for on/off-only lights.
+# Modified by firepinn (2026): option for gradients on WLED strips.
 
 DOMAIN = "scene_studio"
 NAME = "Scene Studio"
+
+# Option (experimental, off by default): WLED segments are gradient lamps (wled_gradient.py)
+CONF_WLED_GRADIENTS = "wled_gradients"
 
 PANEL_URL = "/scene_studio_panel.js"
 ROOM_CARD_URL = "/scene_studio_room_card.js"  # added by andrejem (2026)

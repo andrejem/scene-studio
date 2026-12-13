@@ -120,3 +120,30 @@ async def test_gradient_lights_found_from_the_z2m_device_list(hass: HomeAssistan
     gradient._map_entities()
     assert gradient.is_gradient("light.signe_lamp")
     assert not gradient.is_gradient("light.hue_lamp")
+
+
+async def _apply(hass, entity_ids):
+    await hass.services.async_call("scene_studio", "apply_preset", {
+        "preset_id": PRESET, "targets": {"entity_id": entity_ids}}, blocking=True)
+    await hass.async_block_till_done()
+
+
+async def test_a_gradient_that_cannot_be_sent_falls_back_to_one_color(hass: HomeAssistant, monkeypatch, userdata):
+    import homeassistant.components.mqtt as mqtt
+
+    published, turned_on = await _setup(hass, monkeypatch)
+
+    async def failing_publish(hass, topic, payload, *args, **kwargs):
+        raise RuntimeError("MQTT is not connected")
+
+    monkeypatch.setattr(mqtt, "async_publish", failing_publish)
+    await _apply(hass, ["light.signe"])
+    assert turned_on == ["light.signe"]
+
+
+async def test_a_gradient_ends_a_running_soft_fade(hass: HomeAssistant, monkeypatch, userdata):
+    published, turned_on = await _setup(hass, monkeypatch)
+    cancelled = []
+    monkeypatch.setattr(runtime(hass).soft_fade, "cancel", cancelled.append)
+    await _apply(hass, ["light.signe"])
+    assert cancelled == ["light.signe"] and [t for t, _ in published] == ["zigbee2mqtt/Signe/set"]

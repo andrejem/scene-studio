@@ -11,6 +11,19 @@
       "single_instance_allowed": "Scene Studio is already set up. Only a single instance is possible."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Scene Studio options",
+        "data": {
+          "wled_gradients": "Experimental: gradients on WLED"
+        },
+        "data_description": {
+          "wled_gradients": "WLED strips show all colors of a preset as a gradient. Scene Studio sends the colors to the JSON API of the WLED device, at the host of its WLED integration entry. If that fails, the strip gets one color as before."
+        }
+      }
+    }
+  },
   "services": {
     "apply_preset": {
       "name": "Apply preset",
@@ -70,7 +83,7 @@
         },
         "gradient": {
           "name": "Gradient lamps",
-          "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
+          "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT, WLED segments with the experimental option) show all colors of the preset as a gradient. false: one color like any other lamp."
         },
         "saturation": {
           "name": "Color intensity",
@@ -164,7 +177,7 @@
         },
         "gradient": {
           "name": "Gradient lamps",
-          "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
+          "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT, WLED segments with the experimental option) show all colors of the preset as a gradient. false: one color like any other lamp."
         },
         "saturation": {
           "name": "Color intensity",
@@ -298,7 +311,7 @@
         },
         "gradient": {
           "name": "Gradient lamps",
-          "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT) show all colors of the preset as a gradient. false: one color like any other lamp."
+          "description": "Optional, default true. Gradient lamps (e.g. Hue Signe or Play gradient in Zigbee2MQTT, WLED segments with the experimental option) show all colors of the preset as a gradient. false: one color like any other lamp."
         },
         "music": {
           "name": "Music scene",
