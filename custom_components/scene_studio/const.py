@@ -1,4 +1,5 @@
 # Modified by cmgrayb (2026): opt-in group expansion setting.
+# Modified by cmgrayb (2026): preset listing and name lookup actions.
 # Modified by andrejem (2026): constants for per-light timing, saved scenes, room card, exclude
 # the music preset and gradient lamps.
 # Modified by bxjrke (2026): per-scene power actions for on/off-only lights.
@@ -19,6 +20,8 @@ SERVICE_STOP_DYNAMIC_SCENE = "stop_dynamic_scene"
 SERVICE_STOP_ALL_DYNAMIC_SCENES = "stop_all_dynamic_scenes"
 SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS = "stop_dynamic_scenes_for_targets"
 SERVICE_GET_DYNAMIC_SCENES = "get_dynamic_scenes"
+SERVICE_GET_PRESETS = "get_presets"
+SERVICE_GET_PRESET_ID = "get_preset_id"
 
 ATTR_SCENE_PRESET_ID = "preset_id"
 ATTR_TARGETS = "targets"

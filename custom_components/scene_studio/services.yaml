@@ -346,6 +346,22 @@ stop_all_dynamic_scenes:
   name: "Stop all dynamic scenes"
   description: Stops all currently running dynamic scenes and music scenes
 
+get_presets:
+  name: "Get presets"
+  description: Return built-in and custom presets, including their IDs.
+
+get_preset_id:
+  name: "Get preset ID"
+  description: Return the ID of the first built-in or custom preset matching a name.
+  fields:
+    name:
+      name: "Preset name"
+      description: "Preset name to look up, ignoring case and surrounding whitespace."
+      required: true
+      example: "Relax"
+      selector:
+        text: null
+
 save_scene:
   name: "Save scene"
   description: Save a preset together with targets and settings as a reusable scene. Creates a scene entity.
