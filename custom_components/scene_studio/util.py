@@ -23,15 +23,16 @@ def ensure_list(data):
 def member_entity_ids(entity):
     """Member entity IDs of a group light.
 
-    HA Group helpers publish their members as ``entity_id``; Zigbee2MQTT groups
-    publish ``group_entities`` with an mqtt config entry. ``keep_groups`` still
+    HA Group helpers and Hue rooms publish ``entity_id`` (a set for Hue);
+    Zigbee2MQTT groups publish ``group_entities``. ``keep_groups`` still
     decides whether a group is controlled as one light.
     """
     if entity is None:
         return []
-    return ensure_list(
-        entity.attributes.get("entity_id") or entity.attributes.get("group_entities")
-    )
+    members = entity.attributes.get("entity_id") or entity.attributes.get("group_entities")
+    if isinstance(members, (set, frozenset)):
+        return sorted(members)
+    return ensure_list(members)
 
 
 def _is_implicitly_targetable(entity):

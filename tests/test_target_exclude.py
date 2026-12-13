@@ -10,6 +10,7 @@ from custom_components.scene_studio.util import light_percent_for
 from .test_custom_presets import runtime, setup, userdata  # noqa: F401  (fixture and helper)
 
 PRESET = "940fd864-51e1-4761-95d3-75d4d68835ea"  # Arctic aurora
+SUMMER_SPLASH = "fd02c728-e90e-4abd-b1bf-6b2f2acb0b11"
 
 
 @pytest.fixture(autouse=True)
@@ -142,6 +143,52 @@ async def test_z2m_group_entities_from_an_area(hass: HomeAssistant, monkeypatch,
 async def test_z2m_group_member_brightness(hass: HomeAssistant, monkeypatch, userdata):
     await _home(hass, monkeypatch)
     assert light_percent_for(hass, "light.z2m_ceilings", {"light.office_ceiling": 40}) == 40
+
+
+@pytest.mark.parametrize("member_type", [set, frozenset])
+async def test_set_valued_hue_group_members(
+        hass: HomeAssistant, monkeypatch, userdata, hass_ws_client, member_type):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    calls, areas, _devices, _night = await _home(hass, monkeypatch)
+    hue = MockConfigEntry(domain="hue")
+    hue.add_to_hass(hass)
+    area = areas.async_get_area_by_name("office")
+    registry = er.async_get(hass)
+    group = registry.async_get_or_create("light", "hue", "set_room", config_entry=hue,
+                                         suggested_object_id="hue_set_room")
+    registry.async_update_entity(group.entity_id, area_id=area.id)
+    members = ["light.hallway_ceiling", "light.hallway_lamp", "light.office_ceiling", "light.office_lamp"]
+    hass.states.async_set(group.entity_id, "on", {
+        "supported_color_modes": ["xy"], "color_mode": "xy", "is_hue_group": True,
+        "entity_id": member_type(members),
+    })
+
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}) == [group.entity_id]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, preset_id=SUMMER_SPLASH,
+                      expand_groups=True) == members
+    assert len({tuple(call["xy_color"]) for call in calls}) > 1
+    assert await _lit(hass, calls, {"area_id": area.id}, expand_groups=True) == members
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True,
+                      keep_groups=[group.entity_id]) == [group.entity_id]
+    assert await _lit(hass, calls, {"entity_id": group.entity_id}, expand_groups=True,
+                      exclude=["light.office_lamp"]) == members[:-1]
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "scene_studio/resolve_targets",
+                                    "targets": {"entity_id": group.entity_id}, "expand_groups": True})
+    lights = (await client.receive_json())["result"]["lights"]
+    assert sorted(light["entity_id"] for light in lights) == members
+
+    saved = await hass.services.async_call("scene_studio", "save_scene", {
+        "name": "Set Hue room", "preset_id": SUMMER_SPLASH,
+        "targets": {"entity_id": group.entity_id}, "expand_groups": True,
+    }, blocking=True, return_response=True)
+    calls.clear()
+    await hass.services.async_call("scene", "turn_on", {"entity_id": "scene.set_hue_room"}, blocking=True)
+    await hass.async_block_till_done()
+    assert sorted(call["entity_id"] for call in calls) == members, saved
+    assert len({tuple(call["xy_color"]) for call in calls}) > 1
 
 
 async def test_hue_group_and_area_expand_on_request(hass: HomeAssistant, monkeypatch, userdata, hass_ws_client):
