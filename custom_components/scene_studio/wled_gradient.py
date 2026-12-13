@@ -30,6 +30,7 @@ FX_SOLID = "Solid"  # effect name of WLED effect 0, set through the light entity
 FX_PALETTE = 65
 FX_PALETTE_NAME = "Palette"  # its name in the effect list of the light entity
 PAL_COLOR_GRADIENT = 4
+PAL_COLOR_GRADIENT_NAME = "* Color Gradient"  # its name in WLED (checked weekly in CI, check_wled.py)
 # Palette effect sliders (tested with WLED 16.0.1): ix 128 would show the palette exactly once, but
 # the effect wraps it (index 240-255 blends from the last color back to the first, so the strip would
 # end in its first color again); 120 maps the strip to index 0-239. c1 is the rotation: 128 turns the
