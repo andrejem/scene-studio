@@ -1,4 +1,5 @@
 # Modified by cmgrayb (2026): opt-in expansion of grouped lights in services and scenes.
+# Modified by cmgrayb (2026): preset listing and name lookup actions.
 # Modified by andrejem (2026): start_dynamic_scene accepts optional per-light
 # interval/transition ranges (interval_min/max, transition_min/max).
 # Saved scenes: save/delete/activate services and a scene platform.
@@ -21,6 +22,7 @@ import homeassistant.helpers.config_validation as cv
 import logging
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.service import async_register_admin_service
 from .const import *
 
@@ -36,7 +38,7 @@ from .optional_lights import OptionalLights, split_optional
 from .migrate import async_import_scene_presets
 from .daytime import Daytime, is_daytime_scene
 from .music_scenes import MusicScenes, AUTO_START_OPTIONS, AUTO_START_NEVER, runtime_preset_id, is_music_scene
-from .file_utils import RUNTIME_PRESETS
+from .file_utils import RUNTIME_PRESETS, find_preset_id, preset_summaries
 from .gradient import GradientLights
 from .soft_fade import SoftFade
 from . import room_cycle
@@ -510,6 +512,18 @@ async def async_setup(hass, config):
         scene = await d.saved_scenes.async_save_scene(dict(call.data))
         return {"scene": scene}
 
+    async def get_presets(call):
+        get_data(hass)
+        return {"presets": preset_summaries()}
+
+    async def get_preset_id(call):
+        get_data(hass)
+        name = call.data[ATTR_NAME]
+        preset_id = find_preset_id(name)
+        if preset_id is None:
+            raise ServiceValidationError(f"Preset '{name}' not found.")
+        return {"preset_id": preset_id}
+
     async def delete_saved_scene(call):
         d = get_data(hass)
         scene_id = call.data.get(ATTR_DYNAMIC_SCENE_ID)
@@ -632,6 +646,21 @@ async def async_setup(hass, config):
         save_scene,
         schema=SAVE_SCENE_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL
+    )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_PRESETS,
+        get_presets,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_PRESET_ID,
+        get_preset_id,
+        schema=vol.Schema({vol.Required(ATTR_NAME): vol.All(cv.string, str.strip, vol.Length(min=1))}),
+        supports_response=SupportsResponse.ONLY,
     )
 
     hass.services.async_register(

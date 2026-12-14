@@ -3,6 +3,7 @@
 # (async_reload_preset_data reads the files in the executor). Built-in presets can be hidden by the user.
 # Runtime presets for music scenes (RUNTIME_PRESETS). No file access at import: the presets are loaded
 # and the userdata folder is created when the config entry is set up.
+# preset_summaries() and find_preset_id() answer the get_presets and get_preset_id actions.
 import json
 import os
 import logging
@@ -88,3 +89,33 @@ async def async_reload_preset_data(hass):
     data = await hass.async_add_executor_job(load_preset_data)
     PRESET_DATA.clear()
     PRESET_DATA.update(data)
+
+
+def preset_summaries():
+    """Presets for the get_presets action: only the fields automations need, not the internal ones
+    (colors, pictures, overrides), so the answer stays small and does not change with the internals."""
+    categories = {c.get("id"): c.get("name") for c in PRESET_DATA.get("categories", [])}
+    return [
+        {
+            "id": preset["id"],
+            "name": preset.get("name", ""),
+            "category": categories.get(preset.get("categoryId")),
+            "custom": bool(preset.get("custom")),
+            "hidden": bool(preset.get("hidden")),
+        }
+        for preset in PRESET_DATA.get("presets", [])
+    ]
+
+
+def find_preset_id(name):
+    """ID of the preset with this name (case and surrounding spaces ignored), or None.
+
+    With several presets of the same name, a shown one wins over a hidden one and the user's own over a
+    built-in one; among equal ones the first in the list.
+    """
+    wanted = name.strip().casefold()
+    matches = [p for p in PRESET_DATA.get("presets", []) if str(p.get("name", "")).strip().casefold() == wanted]
+    if not matches:
+        return None
+    matches.sort(key=lambda p: (bool(p.get("hidden")), not p.get("custom")))  # stable: list order otherwise
+    return matches[0]["id"]

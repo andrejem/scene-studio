@@ -37,7 +37,7 @@ each room on your dashboard with the room card.
 
 | | |
 |---|---|
-| **Presets for any light** | 120+ built-in color presets, applied to lights, groups, areas, floors or labels. Lights that can only do white get the matching color temperature. |
+| **Presets for any light** | 120+ built-in color presets, applied to lights, groups, areas, floors or labels. Lights that can only do white get the matching color temperature. Actions list built-in and custom presets or look up an ID by name. [Services](https://github.com/andrejem/scene-studio/blob/main/docs/Services.md#get_preset_id) |
 | **Saved scenes** | Preset + lights + settings stored in Home Assistant, each one a `scene.*` entity for dashboards, automations and voice. [Saved scenes](https://github.com/andrejem/scene-studio/blob/main/docs/Saved%20scenes.md) |
 | **Panel** | Scenes grouped by room, presets with search and favorites, a scene editor that shows the essentials and keeps the rest in sections, running dynamic scenes at a glance. **Arrange** scenes by drag and drop – the same order in every room if you like, room cards follow it. Phone and desktop, light and dark theme, English and German. [Panel](https://github.com/andrejem/scene-studio/blob/main/docs/Panel.md) |
 | **Dynamic scenes** | The colors drift slowly between the lights. With **per-light timing** every light changes on its own schedule. [Per-light timing](https://github.com/andrejem/scene-studio/blob/main/docs/Per-light%20timing.md) |

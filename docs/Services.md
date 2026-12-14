@@ -6,14 +6,63 @@ target picker of Home Assistant 2026.11 writes it ([Lights of a scene](Lights%20
 HA and Zigbee2MQTT groups are normally resolved to their members; `expand_groups` additionally
 expands Hue rooms/zones and HA groups with hidden members. Groups in `keep_groups` stay together.
 See [Lights of a scene](Lights%20of%20a%20scene.md#hue-rooms-and-zones). Preset IDs are listed in the
-[preset overview](../custom_components/scene_studio/assets/Readme.md); IDs of presets made in the
-panel are shown in `userdata/custom/presets.json`.
+[preset overview](../custom_components/scene_studio/assets/Readme.md); the `get_presets` action
+lists built-in and custom presets with their IDs.
 Hidden presets (no longer shown in the panel) keep working with their ID.
 The preset **Music** (`b1c7e3d2-2f4a-4c39-9d7e-6a1f0c5e8b42`) takes the colors of the album cover
 that is playing in the room of the lights; without music, `apply_preset` and `start_dynamic_scene`
 do nothing with it ([music scenes](Music%20scenes.md)).
 
 ## Apply presets
+
+### `get_presets`
+
+Returns all built-in and custom presets, including hidden presets that still work by ID. It takes no
+fields and requires a response: `presets` is a list with `id`, `name`, `category` (name of the
+category), `custom` (made in the panel) and `hidden` for every preset.
+Temporary music cover palettes are not included. The special Time of day preset is used for saved
+scenes and cannot be applied directly.
+
+For example, in a script, apply the first preset named "Relax":
+
+```yaml
+sequence:
+  - action: scene_studio.get_presets
+    response_variable: result
+  - variables:
+      matches: "{{ result.presets | selectattr('name', 'eq', 'Relax') | list }}"
+  - if: "{{ matches | count > 0 }}"
+    then:
+      - action: scene_studio.apply_preset
+        data:
+          preset_id: "{{ matches[0].id }}"
+          targets:
+            area_id: living_room
+```
+
+### `get_preset_id`
+
+Finds a built-in or custom preset by name, including hidden presets. The required `name` field is
+matched exactly, ignoring case and surrounding whitespace. If several presets share a name, a shown
+preset wins over a hidden one and your own preset over a built-in one; otherwise the first in the
+`get_presets` list is returned. An unknown or empty name produces an error.
+
+The action requires a response: `preset_id` contains the ID to pass to `apply_preset` or
+`start_dynamic_scene`. As with `get_presets`, Time of day is a special preset that cannot be
+applied directly.
+
+```yaml
+sequence:
+  - action: scene_studio.get_preset_id
+    data:
+      name: Relax
+    response_variable: result
+  - action: scene_studio.apply_preset
+    data:
+      preset_id: "{{ result.preset_id }}"
+      targets:
+        area_id: living_room
+```
 
 ### `apply_preset`
 

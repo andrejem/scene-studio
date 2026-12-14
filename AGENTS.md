@@ -94,6 +94,10 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     is sent as before. Steps carry their own `Context`; any other `light` service call for the light ends
     the fade (`_on_call`)
   - `presets.py` - applies a preset to a list of light entities
+  - actions `get_presets` / `get_preset_id` (4.6, contributed by cmgrayb; `file_utils.py`: `preset_summaries`,
+    `find_preset_id`): response only, any user. `get_presets` returns only `id`, `name`, `category`, `custom`,
+    `hidden` – a stable interface, never the internal preset objects. Name lookup is exact (case and outer
+    spaces ignored); with equal names shown beats hidden, own beats built-in
   - `util.py` - target resolution, exclude / keep_groups, brightness per light (0 % = off at start).
     `lights_of_targets()` is the one way to get the lights of a target (services, saved scenes, music
     scenes, panel); it also leaves out the `exclude` block inside a target (Home Assistant 2026.11)
