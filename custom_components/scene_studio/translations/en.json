@@ -235,11 +235,11 @@
     },
     "get_presets": {
       "name": "Get presets",
-      "description": "Return built-in and custom presets, including their IDs."
+      "description": "Return built-in and custom presets with ID, name, category and whether they are custom or hidden."
     },
     "get_preset_id": {
       "name": "Get preset ID",
-      "description": "Return the ID of the first built-in or custom preset matching a name.",
+      "description": "Return the ID of the preset with this name. Shown presets win over hidden ones, your own presets over built-in ones.",
       "fields": {
         "name": {
           "name": "Preset name",

@@ -18,7 +18,8 @@ do nothing with it ([music scenes](Music%20scenes.md)).
 ### `get_presets`
 
 Returns all built-in and custom presets, including hidden presets that still work by ID. It takes no
-fields and requires a response: `presets` is a list of preset objects, each including `id` and `name`.
+fields and requires a response: `presets` is a list with `id`, `name`, `category` (name of the
+category), `custom` (made in the panel) and `hidden` for every preset.
 Temporary music cover palettes are not included. The special Time of day preset is used for saved
 scenes and cannot be applied directly.
 
@@ -42,8 +43,9 @@ sequence:
 ### `get_preset_id`
 
 Finds a built-in or custom preset by name, including hidden presets. The required `name` field is
-matched exactly, ignoring case and surrounding whitespace. If several presets share a name, the
-first in the `get_presets` list is returned. An unknown or empty name produces an error.
+matched exactly, ignoring case and surrounding whitespace. If several presets share a name, a shown
+preset wins over a hidden one and your own preset over a built-in one; otherwise the first in the
+`get_presets` list is returned. An unknown or empty name produces an error.
 
 The action requires a response: `preset_id` contains the ID to pass to `apply_preset` or
 `start_dynamic_scene`. As with `get_presets`, Time of day is a special preset that cannot be

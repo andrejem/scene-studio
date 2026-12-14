@@ -38,7 +38,7 @@ from .optional_lights import OptionalLights, split_optional
 from .migrate import async_import_scene_presets
 from .daytime import Daytime, is_daytime_scene
 from .music_scenes import MusicScenes, AUTO_START_OPTIONS, AUTO_START_NEVER, runtime_preset_id, is_music_scene
-from .file_utils import PRESET_DATA, RUNTIME_PRESETS
+from .file_utils import RUNTIME_PRESETS, find_preset_id, preset_summaries
 from .gradient import GradientLights
 from .soft_fade import SoftFade
 from . import room_cycle
@@ -514,15 +514,15 @@ async def async_setup(hass, config):
 
     async def get_presets(call):
         get_data(hass)
-        return {"presets": PRESET_DATA["presets"]}
+        return {"presets": preset_summaries()}
 
     async def get_preset_id(call):
         get_data(hass)
         name = call.data[ATTR_NAME]
-        for preset in PRESET_DATA["presets"]:
-            if preset["name"].strip().casefold() == name.casefold():
-                return {"preset_id": preset["id"]}
-        raise ServiceValidationError(f"Preset '{name}' not found.")
+        preset_id = find_preset_id(name)
+        if preset_id is None:
+            raise ServiceValidationError(f"Preset '{name}' not found.")
+        return {"preset_id": preset_id}
 
     async def delete_saved_scene(call):
         d = get_data(hass)

@@ -190,8 +190,11 @@ async def test_get_presets_action(hass: HomeAssistant, hass_ws_client, monkeypat
         )
 
     response = await get_presets()
-    assert response == {"presets": fu.PRESET_DATA["presets"]}
-    builtin = next(p for p in response["presets"] if not p.get("custom") and not p.get("hidden"))
+    assert len(response["presets"]) == len(fu.PRESET_DATA["presets"])
+    # only the fields automations need, not colors, pictures or other internals
+    assert all(set(p) == {"id", "name", "category", "custom", "hidden"} for p in response["presets"])
+    builtin = next(p for p in response["presets"] if not p["custom"] and not p["hidden"])
+    assert builtin["category"]
     client = await hass_ws_client(hass)
     result = await ws(client, {"type": "scene_studio/save_custom_preset", "name": "My preset",
                                "bri": 200, "lights": COLORS, "image": JPEG})
@@ -247,11 +250,24 @@ async def test_get_preset_id_action(hass: HomeAssistant, hass_ws_client, monkeyp
     assert len(miami) > 1
     assert await lookup("  mIaMi  ") == {"preset_id": miami[0]["id"]}
 
+    # a shown preset wins over a hidden one of the same name; a hidden one is still found alone
     client = await hass_ws_client(hass)
     result = await ws(client, {"type": "scene_studio/set_preset_hidden",
                                "preset_id": miami[0]["id"], "hidden": True})
     assert result["success"], result
-    assert await lookup("Miami") == {"preset_id": miami[0]["id"]}
+    assert await lookup("Miami") == {"preset_id": miami[1]["id"]}
+    hidden_alone = next(p for p in fu.PRESET_DATA["presets"] if p.get("hidden")
+                        and sum(q["name"] == p["name"] for q in fu.PRESET_DATA["presets"]) == 1)
+    assert await lookup(hidden_alone["name"]) == {"preset_id": hidden_alone["id"]}
+
+    # the user's own preset wins over a built-in one of the same name
+    builtin = next(p for p in fu.PRESET_DATA["presets"] if not p.get("custom") and not p.get("hidden")
+                   and p["name"] != "Miami")
+    result = await ws(client, {"type": "scene_studio/save_custom_preset", "name": builtin["name"],
+                               "bri": 200, "lights": COLORS, "image": JPEG})
+    assert result["success"], result
+    own_id = result["result"]["preset"]["id"]
+    assert await lookup(builtin["name"].upper()) == {"preset_id": own_id}
     result = await ws(client, {"type": "scene_studio/save_custom_preset", "name": "My voice preset",
                                "bri": 200, "lights": COLORS, "image": JPEG})
     assert result["success"], result
