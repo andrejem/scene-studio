@@ -111,7 +111,7 @@ async def apply_preset(
     # Without "spatial" or without places nothing changes.
     placed = {}
     runtime = find_data(hass)
-    if spatial and len(preset_colors) > 1 and runtime is not None:
+    if spatial and (len(preset_colors) > 1 or spatial.get("colors") == "picture") and runtime is not None:
         own = {}
         for entity_id in light_entity_ids if pools else ():
             pool = pools.get(_role_for(hass, entity_id, roles, expand_groups=expand_groups))
@@ -119,6 +119,12 @@ async def apply_preset(
                 own[entity_id] = pool
         options = {"expand_groups": True} if expand_groups else {}
         placed = await runtime.room_plans.async_assign(preset_data, light_entity_ids, preset_colors, spatial, own, **options)
+        for item in placed.values():
+            if item.get("picture"):
+                # colors of the picture itself (4.7): color intensity applies to them like to the preset
+                item["color"] = adjust_saturation([item["color"]], saturation)[0]
+                if item.get("strip"):
+                    item["strip"] = adjust_saturation(item["strip"], saturation)
 
     tasks = []
 

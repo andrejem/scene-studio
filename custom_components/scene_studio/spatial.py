@@ -3,6 +3,8 @@
 # color that is closest to the picture at its place, so the colors are spread through the room like
 # in the picture instead of by chance (see assign). Dynamic scenes move the picture slowly through the room.
 # Lights without a place and scenes without "spatial" behave as before.
+# 4.7: spatial "colors": "picture" – the lights take the color of the picture itself at their place
+# (not only colors of the preset); nearly colorless places (black, grey, white) keep the preset way.
 
 from __future__ import annotations
 
@@ -38,6 +40,10 @@ MAX_IMAGE_LENGTH = 600_000
 # a dynamic scene moves the picture once through the room in this many color changes
 STEPS_PER_PASS = 10
 STRIP_POINTS = 5
+# "colors": "picture": places paler or darker than this keep a color of the preset (a light cannot
+# show black, and grey would only be a dull white)
+PICTURE_MIN_SATURATION = 0.25
+PICTURE_MIN_VALUE = 0.12
 
 _fields: dict[tuple, list] = {}
 
@@ -148,7 +154,8 @@ class RoomPlans:
         result = {}
         for aspect, places in by_aspect.items():
             pools = {e: own[e] for e in places if own and e in own}
-            result.update(assign(fit(field, aspect), places, colors, shift_of(spatial), pools))
+            result.update(assign(fit(field, aspect), places, colors, shift_of(spatial), pools,
+                                 picture=picture_colors(spatial)))
         return result
 
 
@@ -276,7 +283,22 @@ def shift_of(spatial: dict | None, now: float | None = None) -> tuple[float, flo
     return (math.cos(angle) * passed, math.sin(angle) * passed)
 
 
-def assign(field, places: dict, colors: list, shift=(0.0, 0.0), pools: dict | None = None) -> dict:
+def picture_colors(spatial: dict | None) -> bool:
+    """Whether the lights take the colors of the picture itself (spatial "colors": "picture", 4.7)."""
+    return bool(spatial) and spatial.get("colors") == "picture"
+
+
+def _picture_color(field, x: float, y: float):
+    """Color (xy) of the picture at this place, None where it is nearly colorless or dark."""
+    r, g, b = _sample(field, x, y)
+    _hue, sat, val = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+    if sat < PICTURE_MIN_SATURATION or val < PICTURE_MIN_VALUE:
+        return None
+    return tuple(round(v, 4) for v in color_util.color_RGB_to_xy(r, g, b))
+
+
+def assign(field, places: dict, colors: list, shift=(0.0, 0.0), pools: dict | None = None,
+           picture: bool = False) -> dict:
     """Color per light by its place: {entity_id: {"color": xy, "strip": [xy, ...]}}.
 
     The preset colors are put in the order in which the picture changes its colors, each with the
@@ -288,9 +310,38 @@ def assign(field, places: dict, colors: list, shift=(0.0, 0.0), pools: dict | No
     ``places`` is {entity_id: place}; ``pools`` limits the colors of single lights ({entity_id:
     colors}, main and accent lights of music scenes). Lights with a strip (x2, y2) also get the
     colors along it.
+
+    With ``picture`` a light (without pool) takes the color of the picture itself at its place; the
+    result then has ``"picture": True``. Where the picture is nearly colorless (black, grey, white)
+    the light keeps a preset color as described above.
     """
     if not places or not colors:
         return {}
+    if picture and field:
+        own: dict = {}
+        rest = {}
+        for entity_id, place in places.items():
+            x, y = place["x"], place["y"]
+            if place.get("x2") is not None:
+                x, y = (x + place["x2"]) / 2, (y + place["y2"]) / 2
+            color = None if (pools or {}).get(entity_id) else _picture_color(field, x - shift[0], y - shift[1])
+            if color is None:
+                rest[entity_id] = place
+            else:
+                own[entity_id] = {"color": color, "picture": True}
+        result = assign(field, rest, colors, shift, pools) if rest else {}
+        for entity_id, item in own.items():
+            place = places[entity_id]
+            if place.get("x2") is not None:
+                strip = []
+                for i in range(STRIP_POINTS):
+                    t = i / (STRIP_POINTS - 1)
+                    x = place["x"] + (place["x2"] - place["x"]) * t
+                    y = place["y"] + (place["y2"] - place["y"]) * t
+                    strip.append(_picture_color(field, x - shift[0], y - shift[1]) or item["color"])
+                item["strip"] = strip
+            result[entity_id] = item
+        return result
     colors = [tuple(c) for c in colors]
     distinct = list(dict.fromkeys(colors))
     ranked = _ranks(field) if field else None

@@ -136,6 +136,7 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
         vol.Required("lights"): cv.entity_ids,
         vol.Optional("direction"): vol.Coerce(int),
         vol.Optional("saturation"): vol.Coerce(float),
+        vol.Optional("colors"): vol.In(["preset", "picture"]),
     })
     @websocket_api.async_response
     async def ws_preview_room_colors(hass, connection, msg) -> None:
@@ -145,10 +146,17 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
             (p for p in PRESET_DATA.get("presets", []) if p.get("id") == msg["preset_id"]), None)
         colors = [(light["x"], light["y"]) for light in (preset or {}).get("lights", [])]
         colors = adjust_saturation(colors, msg.get("saturation"))
-        if data is None or len(colors) < 2:
+        picture = msg.get("colors") == "picture"
+        if data is None or len(colors) < (1 if picture else 2):
             connection.send_result(msg["id"], {"colors": {}})
             return
-        placed = await data.room_plans.async_assign(preset, msg["lights"], colors, {"direction": msg.get("direction", 0)})
+        spatial = {"direction": msg.get("direction", 0), **({"colors": "picture"} if picture else {})}
+        placed = await data.room_plans.async_assign(preset, msg["lights"], colors, spatial)
+        for item in placed.values():
+            if item.get("picture"):
+                item["color"] = adjust_saturation([item["color"]], msg.get("saturation"))[0]
+                if item.get("strip"):
+                    item["strip"] = adjust_saturation(item["strip"], msg.get("saturation"))
 
         def rgb(xy):
             return list(color_util.color_xy_to_RGB(xy[0], xy[1]))

@@ -239,3 +239,106 @@ async def test_the_editor_can_preview_the_colors_of_the_placed_lights(hass: Home
     # only lights with a place get a color by place; each one an RGB triple
     assert sorted(colors) == ["light.office_ceiling", "light.office_lamp"]
     assert all(len(c["rgb"]) == 3 and all(0 <= v <= 255 for v in c["rgb"]) for c in colors.values())
+
+
+# --- 4.7: colors of the picture itself --------------------------------------------------------------
+
+YELLOW = tuple(round(v, 4) for v in color_util.color_RGB_to_xy(255, 230, 0))
+
+
+def test_picture_colors_take_the_color_of_the_picture_itself():
+    """Issue #46: a red/blue picture with a yellow preset color – with "picture" no light turns yellow."""
+    from custom_components.scene_studio.spatial import assign
+
+    field = _field((250, 10, 10), (10, 10, 250))
+    places = {f"light.l{i}": {"x": 0.05 + i * 0.3, "y": 0.5} for i in range(4)}
+    preset = assign(field, places, [RED, BLUE, YELLOW])
+    assert YELLOW in [v["color"] for v in preset.values()]  # every preset color stays in use
+
+    result = assign(field, places, [RED, BLUE, YELLOW], picture=True)
+    assert all(item["picture"] for item in result.values())
+    for entity_id, item in result.items():
+        expected = color_util.color_RGB_to_xy(250, 10, 10) if places[entity_id]["x"] < 0.5 \
+            else color_util.color_RGB_to_xy(10, 10, 250)
+        assert item["color"] == pytest.approx(expected, abs=0.002)
+
+
+def test_picture_colors_keep_preset_colors_where_the_picture_has_none():
+    """Black, grey and white places and main/accent lights keep the preset way."""
+    from custom_components.scene_studio.spatial import assign
+
+    field = _field((5, 5, 5), (250, 10, 10))  # left black, right red
+    places = {"light.dark": {"x": 0.1, "y": 0.5}, "light.red": {"x": 0.9, "y": 0.5},
+              "light.main": {"x": 0.8, "y": 0.2}}
+    result = assign(field, places, [BLUE, GREEN], pools={"light.main": [GREEN]}, picture=True)
+    assert result["light.red"].get("picture") and result["light.red"]["color"] == pytest.approx(
+        color_util.color_RGB_to_xy(250, 10, 10), abs=0.002)
+    assert not result["light.dark"].get("picture") and result["light.dark"]["color"] in (BLUE, GREEN)
+    assert result["light.main"] == {"color": GREEN}
+
+
+def test_picture_colors_along_a_strip_and_moving():
+    from custom_components.scene_studio.spatial import assign
+
+    field = _field((250, 10, 10), (10, 10, 250))
+    strip = {"light.strip": {"x": 0.05, "y": 0.5, "x2": 0.95, "y2": 0.5}}
+    result = assign(field, strip, [GREEN, YELLOW], picture=True)["light.strip"]
+    assert result["strip"][0] == pytest.approx(color_util.color_RGB_to_xy(250, 10, 10), abs=0.002)
+    assert result["strip"][-1] == pytest.approx(color_util.color_RGB_to_xy(10, 10, 250), abs=0.002)
+    lamp = {"light.l": {"x": 0.1, "y": 0.5}}
+    moved = assign(field, lamp, [GREEN, YELLOW], shift=(-0.6, 0.0), picture=True)["light.l"]
+    assert moved["color"] == pytest.approx(color_util.color_RGB_to_xy(10, 10, 250), abs=0.002)
+
+
+async def test_the_editor_previews_picture_colors(hass: HomeAssistant, monkeypatch, userdata, hass_ws_client):
+    from .test_target_exclude import PRESET, _home
+
+    await _home(hass, monkeypatch)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "scene_studio/save_room_plan", "name": "Office", "lights": {
+        "light.office_ceiling": {"x": 0.1, "y": 0.5}, "light.office_lamp": {"x": 0.9, "y": 0.5}}})
+    assert (await client.receive_json())["success"]
+    await client.send_json({"id": 2, "type": "scene_studio/preview_room_colors", "preset_id": PRESET,
+                            "lights": ["light.office_ceiling", "light.office_lamp"], "colors": "picture"})
+    colors = (await client.receive_json())["result"]["colors"]
+    assert sorted(colors) == ["light.office_ceiling", "light.office_lamp"]
+
+
+async def test_scenes_accept_and_keep_the_picture_setting(hass: HomeAssistant, monkeypatch, userdata):
+    import voluptuous as vol
+    from custom_components.scene_studio import SPATIAL
+
+    assert SPATIAL({"colors": "picture"}) == {"direction": 0, "colors": "picture"}
+    assert SPATIAL({"direction": 90}) == {"direction": 90}  # without the field nothing changes
+    with pytest.raises(vol.Invalid):
+        SPATIAL({"colors": "pixels"})
+
+
+async def test_apply_preset_with_picture_colors(hass: HomeAssistant, monkeypatch, userdata, hass_ws_client):
+    """End to end: the lights get the colors of the picture, color intensity applies to them."""
+    from custom_components.scene_studio import spatial as spatial_module
+
+    calls = await _lights(hass, monkeypatch)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "scene_studio/save_room_plan", "name": "Living room", "lights": {
+        "light.left": {"x": 0.1, "y": 0.5}, "light.right": {"x": 0.9, "y": 0.5}}})
+    assert (await client.receive_json())["success"]
+
+    async def field_for(hass, preset):
+        return _field((230, 40, 40), (40, 40, 230))
+
+    monkeypatch.setattr(spatial_module, "async_field_for", field_for)
+    targets = {"entity_id": ["light.left", "light.right"]}
+    await hass.services.async_call("scene_studio", "apply_preset", {
+        "preset_id": PRESET, "targets": targets, "spatial": {"colors": "picture"}}, blocking=True)
+    await hass.async_block_till_done()
+    got = {c["entity_id"]: tuple(c["xy_color"]) for c in calls}
+    assert got["light.left"] == pytest.approx(color_util.color_RGB_to_xy(230, 40, 40), abs=0.002)
+    assert got["light.right"] == pytest.approx(color_util.color_RGB_to_xy(40, 40, 230), abs=0.002)
+
+    calls.clear()
+    await hass.services.async_call("scene_studio", "apply_preset", {
+        "preset_id": PRESET, "targets": targets, "spatial": {"colors": "picture"}, "saturation": 100}, blocking=True)
+    await hass.async_block_till_done()
+    vivid = {c["entity_id"]: tuple(c["xy_color"]) for c in calls}
+    assert vivid["light.left"] == pytest.approx(color_util.color_RGB_to_xy(255, 0, 0), abs=0.01)

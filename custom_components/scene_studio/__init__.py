@@ -65,9 +65,11 @@ LIGHT_EFFECTS = vol.Schema({cv.entity_id: cv.string})
 # WLED preset per light (4.0), from the preset select of the WLED device
 LIGHT_PRESETS = vol.Schema({cv.entity_id: cv.string})
 # Room canvas (4.0): colors by the place of the lights on a room plan. "direction" is where a dynamic
-# scene moves the picture to (degrees, 0 = to the right, 90 = down on the plan)
+# scene moves the picture to (degrees, 0 = to the right, 90 = down on the plan). "colors" (4.7):
+# "preset" (default) – the lights get colors of the preset; "picture" – the color of the picture itself
 SPATIAL = vol.Any(None, vol.Schema({
     vol.Optional("direction", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=359)),
+    vol.Optional("colors"): vol.In(["preset", "picture"]),
 }))
 
 APPLY_PRESET_SCHEMA = vol.Schema({

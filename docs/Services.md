@@ -88,7 +88,7 @@ Applies a preset once.
 | `saturation` | | Color intensity −100 … 100, default 0: more vivid (+) or paler (−) colors, the hue stays ([details](Saved%20scenes.md#color-intensity)) |
 | `brighten_deep` | | `true`: lights in deep colors (red, blue, violet) get more brightness, up to 100 % – see [Deep colors](Saved%20scenes.md#deep-colors) |
 | `lighten_deep` | | 0 … 100: white mixed into deep colors so the room stays bright; bright colors stay as they are |
-| `spatial` | | Colors by the place of the lights on their room plan instead of by chance: `{}` or `{direction: 0…359}` (where a dynamic scene moves the picture to; 0 = right, 90 = down) – see [Room canvas](Room%20canvas.md) |
+| `spatial` | | Colors by the place of the lights on their room plan instead of by chance: `{}` or `{direction: 0…359}` (where a dynamic scene moves the picture to; 0 = right, 90 = down), optionally `colors: picture` for the colors of the picture itself instead of the preset colors – see [Room canvas](Room%20canvas.md) |
 
 ### `start_dynamic_scene`
 
