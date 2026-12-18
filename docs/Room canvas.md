@@ -82,7 +82,8 @@ interval of the scene sets the speed.
 
 For a music scene the **album cover** is laid over the room: what is on the left of the cover is on
 the left of the room. Main and accent lights keep their own colors and get the one of them that
-fits their place. The cover does not move; the colors change when the next cover comes.
+fits their place. A new cover brings a new picture. In a dynamic music scene the cover moves through
+the room like any picture; in a static one it stands still.
 
 ## Services
 
