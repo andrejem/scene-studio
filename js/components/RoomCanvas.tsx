@@ -57,8 +57,10 @@ export const RoomCanvas: React.FunctionComponent<{
     version?: number,
     /** preset of the scene: the placed lights show the color they get from it (4.0) */
     presetId?: string,
-    saturation?: number
-}> = ({hass, t, lights, areaId, image, moving, direction, onDirection, preview, onOpenPlan, version, presetId, saturation}) => {
+    saturation?: number,
+    /** the lights take the colors of the picture itself (4.7) */
+    pictureColors?: boolean
+}> = ({hass, t, lights, areaId, image, moving, direction, onDirection, preview, onOpenPlan, version, presetId, saturation, pictureColors}) => {
     const canEdit = !!hass?.user?.is_admin && !preview;
     const [plans, setPlansState] = useState<Array<Plan>>([]);
     const plansRef = useRef<Array<Plan>>([]);
@@ -94,7 +96,8 @@ export const RoomCanvas: React.FunctionComponent<{
             type: "scene_studio/preview_room_colors",
             preset_id: presetId,
             lights: lights.map(l => l.entity_id),
-            saturation: saturation ?? 0
+            saturation: saturation ?? 0,
+            ...(pictureColors ? {colors: "picture"} : {})
         }).then(result => {
             if (current) {
                 setColors(result?.colors ?? {});
@@ -105,7 +108,7 @@ export const RoomCanvas: React.FunctionComponent<{
         return () => {
             current = false;
         };
-    }, [presetId, saturation, lightKey, plans]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [presetId, saturation, pictureColors, lightKey, plans]); // eslint-disable-line react-hooks/exhaustive-deps
     const colorOf = (entity: string): string | undefined => {
         const rgb = colors[entity]?.rgb;
         return rgb ? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})` : undefined;

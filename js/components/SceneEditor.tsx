@@ -41,7 +41,7 @@ export type SceneDraft = {
     gradient?: boolean,
     skipCycle?: boolean,
     /** room canvas (4.0): colors by the place of the lights, direction a dynamic scene moves the picture in */
-    spatial?: {direction?: number} | null
+    spatial?: {direction?: number, colors?: "preset" | "picture"} | null
 };
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -78,6 +78,8 @@ export const SceneEditor: React.FunctionComponent<{
     const [skipCycle, setSkipCycle] = useState(false);
     const [spatial, setSpatial] = useState(false);
     const [direction, setDirection] = useState(0);
+    // room canvas (4.7): the lights take colors of the preset (default) or of the picture itself
+    const [pictureColors, setPictureColors] = useState(false);
     const [planOpen, setPlanOpen] = useState(false);
     const [planVersion, setPlanVersion] = useState(0);
     const [sceneLights, setSceneLights] = useState<Array<SceneLight>>([]);
@@ -120,6 +122,7 @@ export const SceneEditor: React.FunctionComponent<{
         setSkipCycle(!!draft.skipCycle);
         setSpatial(!!draft.spatial);
         setDirection(draft.spatial?.direction ?? 0);
+        setPictureColors(draft.spatial?.colors === "picture");
         setLightPresets({...(draft.lightPresets ?? {})});
         setLightPower({...draft.lightPower});
         // a new music scene starts with its music settings open
@@ -302,7 +305,7 @@ export const SceneEditor: React.FunctionComponent<{
             payload.light_effects = effects;
         }
         if (spatial) {
-            payload.spatial = {direction};
+            payload.spatial = pictureColors ? {direction, colors: "picture"} : {direction};
         }
         return {service, payload};
     };
@@ -800,13 +803,30 @@ export const SceneEditor: React.FunctionComponent<{
                                 <Section
                                     icon={"mdi:floor-plan"}
                                     label={t("sec_canvas")}
-                                    summary={spatial ? t("sum_canvas_on") : t("sum_canvas_off")}
+                                    summary={spatial ? t(pictureColors ? "sum_canvas_picture" : "sum_canvas_on") : t("sum_canvas_off")}
                                     plain={!spatial}
                                     open={!!sections.canvas}
                                     onToggle={() => toggleSection("canvas")}
                                     className={"scene-canvas"}
                                 >
                                     <SwitchRow label={t("spatial_switch")} value={spatial} onChange={setSpatial} className={"scene-spatial"}/>
+                                    {
+                                        spatial &&
+                                        <div className={"sp-field scene-spatial-colors"}>
+                                            <span className={"sp-field-label"}>{t("spatial_colors")}</span>
+                                            <Segmented
+                                                options={[
+                                                    {value: "preset", label: t("spatial_colors_preset")},
+                                                    {value: "picture", label: t("spatial_colors_picture")}
+                                                ]}
+                                                value={pictureColors ? "picture" : "preset"}
+                                                onChange={v => setPictureColors(v === "picture")}
+                                            />
+                                            <div className={"sp-secondary sp-small"}>
+                                                {t(pictureColors ? "spatial_colors_picture_help" : "spatial_colors_preset_help")}
+                                            </div>
+                                        </div>
+                                    }
                                     {
                                         spatial &&
                                         <RoomCanvas
@@ -823,6 +843,7 @@ export const SceneEditor: React.FunctionComponent<{
                                             version={planVersion}
                                             presetId={presetId !== MUSIC_PRESET_ID ? presetId : undefined}
                                             saturation={tun.saturation}
+                                            pictureColors={pictureColors}
                                         />
                                     }
                                     {

@@ -52,10 +52,24 @@ of them. The preset colors are put in the order in which the picture changes its
 the share it has in the preset. So a picture with colors that are close together (an aurora in blue
 and green) still spreads all preset colors through the room, and no color is lost.
 
-- All colors of the preset stay in use, as far as there are lights for them.
+- All colors of the preset stay in use, as far as there are lights for them. So a light can get a
+  color that is only a small part of the picture (the yellow title on an album cover, say).
 - Presets without a picture, and pictures in a single color, run their colors from left to right.
 - Color intensity, brightness per light and the other settings of the scene apply as usual.
 - A group that is used as one light sits in the middle of its lights.
+
+### Colors as in the picture
+
+Below the switch, **Colors** chooses between **From the preset** (the way described above, the
+default) and **As in the picture** (4.7): every light shows the color the picture has under it –
+red where the picture is red, blue where it is blue, even if all lights end up in one color.
+
+- The picture is smoothed a little, so a single letter or a thin line does not decide the color.
+- A light cannot show black, and grey would only be a dull white: where the picture is nearly
+  colorless (black, grey, white) the light gets a color of the preset the usual way.
+- Main and accent lights of music scenes keep their own colors.
+- Color intensity makes the colors of the picture paler or more vivid, like the preset colors.
+- In dynamic scenes the picture moves as usual, and the lights show what passes under them.
 
 ## Dynamic scenes
 
@@ -68,7 +82,8 @@ interval of the scene sets the speed.
 
 For a music scene the **album cover** is laid over the room: what is on the left of the cover is on
 the left of the room. Main and accent lights keep their own colors and get the one of them that
-fits their place.
+fits their place. A new cover brings a new picture. In a dynamic music scene the cover moves through
+the room like any picture; in a static one it stands still.
 
 ## Services
 
@@ -83,6 +98,7 @@ data:
   interval: 60
   spatial:
     direction: 90   # 0 = to the right, 90 = down on the plan; only used by dynamic scenes
+    colors: picture # optional: the colors of the picture itself (default: preset)
 ```
 
 Without `spatial` the colors are spread as before.

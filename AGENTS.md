@@ -49,6 +49,10 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     light the preset color that belongs to the picture at its place. `apply_preset(spatial=...)` uses it;
     dynamic scenes add `since` and `period` so the picture moves (`shift_of`). Music scenes put the cover
     into the runtime preset as `field`. Without `spatial` or without places nothing changes.
+    4.7: `spatial.colors: "picture"` (default `preset`, field left out) – `assign(picture=True)` gives a light
+    the color of the picture itself at its place (`_picture_color`, marked `"picture": True`, saturation
+    applied in `presets.py` and the preview); nearly colorless places (`PICTURE_MIN_SATURATION`/`_VALUE`) and
+    pool lights (main/accent) keep the preset way. Editor: *Colors* segmented control in the canvas section.
   - groups (`util.py`, `member_entity_ids`): Home Assistant group helpers list their members as `entity_id`,
     Zigbee2MQTT groups as `group_entities` (4.2). Both are resolved to their members; `keep_groups` controls a
     group as one light. Opt-in `expand_groups` also resolves Hue rooms/zones and HA groups with hidden members;
