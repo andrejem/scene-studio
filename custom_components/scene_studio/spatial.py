@@ -329,7 +329,12 @@ def assign(field, places: dict, colors: list, shift=(0.0, 0.0), pools: dict | No
                 rest[entity_id] = place
             else:
                 own[entity_id] = {"color": color, "picture": True}
-        result = assign(field, rest, colors, shift, pools) if rest else {}
+        # the others (main/accent lights, colorless places) each take the preset color that fits their
+        # place best – one by one: the rule "every color once" would push colors onto them that the
+        # lights showing the picture already make unnecessary
+        result = {}
+        for entity_id, place in rest.items():
+            result.update(assign(field, {entity_id: place}, colors, shift, pools))
         for entity_id, item in own.items():
             place = places[entity_id]
             if place.get("x2") is not None:

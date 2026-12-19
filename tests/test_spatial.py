@@ -342,3 +342,18 @@ async def test_apply_preset_with_picture_colors(hass: HomeAssistant, monkeypatch
     await hass.async_block_till_done()
     vivid = {c["entity_id"]: tuple(c["xy_color"]) for c in calls}
     assert vivid["light.left"] == pytest.approx(color_util.color_RGB_to_xy(255, 0, 0), abs=0.01)
+
+
+def test_picture_colors_accent_lights_pick_their_own_colors_by_place():
+    """Issue #46: accent lights in "picture" mode choose among their own colors by place; a single
+    accent color always stays, and the rule "every color once" does not force a color on them."""
+    from custom_components.scene_studio.spatial import assign
+
+    field = _field((250, 10, 10), (10, 10, 250))  # left red, right blue
+    places = {"light.left": {"x": 0.1, "y": 0.5}, "light.right": {"x": 0.9, "y": 0.5}}
+    only = assign(field, places, [RED, BLUE, GREEN], pools={"light.left": [GREEN], "light.right": [GREEN]},
+                  picture=True)
+    assert only["light.left"] == only["light.right"] == {"color": GREEN}
+    both = assign(field, places, [RED, BLUE, GREEN],
+                  pools={"light.left": [RED, BLUE], "light.right": [RED, BLUE]}, picture=True)
+    assert both["light.left"]["color"] == RED and both["light.right"]["color"] == BLUE
