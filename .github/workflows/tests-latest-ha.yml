@@ -37,6 +37,10 @@ jobs:
       - name: Install the newest Home Assistant
         run: |
           pip install ${{ steps.python.outputs.flags }} --upgrade pytest-homeassistant-custom-component
+          # Libraries that come in only through other packages (e.g. habluetooth) can be newer than
+          # Home Assistant supports; its own constraints file pins them, as in a real installation
+          constraints=$(python -c "import homeassistant, os; print(os.path.join(os.path.dirname(homeassistant.__file__), 'package_constraints.txt'))")
+          pip install -c "$constraints" pytest-homeassistant-custom-component
           pip show homeassistant | grep -E '^Version'
       - name: Run tests
         run: python -m pytest tests -q

@@ -215,6 +215,9 @@ frontend types, lint and build). Once a week `.github/workflows/tests-latest-ha.
 against the newest Home Assistant release and beta; when it fails, a Home Assistant change affects
 Scene Studio – fix it before users update. When raising the pinned version in `requirements_test.txt`,
 keep the Python version in `tests.yml` in line with what that version needs.
+Both workflows install with Home Assistant's own `package_constraints.txt` (`pip install -c`): libraries that
+come in only through other packages (habluetooth via home-assistant-bluetooth, Dec 2026) can otherwise be newer
+than Home Assistant supports and break the test plugin itself, not Scene Studio.
 `.github/workflows/wled-check.yml` checks once a week (and on pull requests that touch
 `wled_gradient.py`) that the newest WLED release and its development branch still have what
 `wled_gradient.py` relies on: effect `FX_PALETTE` named `FX_PALETTE_NAME`, effect 0 `FX_SOLID`, palette
