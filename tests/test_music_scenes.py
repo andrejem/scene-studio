@@ -10,6 +10,8 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from custom_components.scene_studio.cover_colors import WHITE, extract_cover_palette
+
 from .test_custom_presets import setup, userdata, runtime  # noqa: F401  (fixture and helpers)
 
 PRESET = "e71b2ef3-1b15-4c4b-b036-4b3d6efe58f8"
@@ -36,7 +38,7 @@ def _image(colors):
 
 
 def test_extract_cover_colors():
-    from custom_components.scene_studio.music_scenes import extract_cover_colors
+    from custom_components.scene_studio.cover_colors import extract_cover_colors
 
     colors = extract_cover_colors(_image([(220, 20, 30), (20, 40, 200)]))
     assert colors is not None and len(colors) >= 3  # two colors plus close variants
@@ -50,7 +52,7 @@ def test_pale_cover_gives_vivid_colors():
 
     from homeassistant.util import color as color_util
 
-    from custom_components.scene_studio.music_scenes import extract_cover_colors
+    from custom_components.scene_studio.cover_colors import extract_cover_colors
 
     colors = extract_cover_colors(_image([(150, 100, 200), (110, 140, 190)]))  # about 35-50 % saturation
     assert colors
@@ -93,12 +95,13 @@ def player(hass, entity_id, state, album="Album 1"):
 
 async def music_setup(hass, monkeypatch):
     import custom_components.scene_studio.music_scenes as ms
+    from custom_components.scene_studio.speakers import album_key
 
     fetched = []
 
     async def fake_cover(self, scene_id, state):
-        fetched.append(self._album_key(state))
-        self._colors[scene_id] = (self._album_key(state), COVER)
+        fetched.append(album_key(state))
+        self._colors[scene_id] = (album_key(state), COVER)
         return COVER
 
     monkeypatch.setattr(ms.MusicScenes, "_colors_from_cover", fake_cover)
@@ -177,7 +180,7 @@ async def test_music_preset_applied_directly(hass: HomeAssistant, monkeypatch, u
     player(hass, PLAYER, "playing")
     await hass.services.async_call("scene_studio", "apply_preset", {
         "preset_id": MUSIC, "targets": {"entity_id": ["light.a"]}}, blocking=True)
-    assert music(hass).player_in_area(area.id) == PLAYER
+    assert music(hass).speakers.in_area(area.id) == PLAYER
     assert on(hass, "light.a")
 
 
@@ -323,6 +326,7 @@ async def test_new_track_same_cover_moves_colors(hass: HomeAssistant, monkeypatc
     await hass.async_block_till_done()
     calls = []
     import custom_components.scene_studio.music_scenes as ms
+    from custom_components.scene_studio.speakers import album_key
     original = ms.apply_preset
 
     async def spy(*args, **kwargs):
@@ -659,7 +663,7 @@ def _hue_sat(xy):
 
 
 def test_color_choice_from_vivid_to_area():
-    from custom_components.scene_studio.music_scenes import extract_cover_colors, extract_cover_palette
+    from custom_components.scene_studio.cover_colors import extract_cover_colors, extract_cover_palette
 
     cover = _sky_cover()
     # vivid (default, as before 3.6): the small red part wins, the pale sky is ignored
@@ -688,12 +692,13 @@ async def test_main_and_accent_lights(hass: HomeAssistant, monkeypatch, userdata
     import asyncio
 
     import custom_components.scene_studio.music_scenes as ms
+    from custom_components.scene_studio.speakers import album_key
 
     main, accent = [(0.15, 0.06), (0.16, 0.08)], [(0.64, 0.33), (0.3, 0.6)]
     await music_setup(hass, monkeypatch)
 
     async def fake_cover(self, scene_id, state):
-        self._colors[scene_id] = (self._album_key(state), main[:1] + accent)
+        self._colors[scene_id] = (album_key(state), main[:1] + accent)
         self._pools[scene_id] = {"main": main, "accent": accent, "focus": 0}
         return main[:1] + accent
 
@@ -739,7 +744,7 @@ def _plain(base, part=None, share=0.0):
 
 
 def test_covers_without_colors_give_white():
-    from custom_components.scene_studio.music_scenes import WHITE, extract_cover_palette
+    from custom_components.scene_studio.cover_colors import WHITE, extract_cover_palette
 
     for focus in (100, 50, 0):
         white = extract_cover_palette(_plain((255, 255, 255)), focus)
@@ -765,13 +770,14 @@ def test_covers_without_colors_give_white():
 
 async def test_dark_cover_dims_and_the_next_cover_is_bright_again(hass: HomeAssistant, monkeypatch, userdata):
     import custom_components.scene_studio.music_scenes as ms
+    from custom_components.scene_studio.speakers import album_key
 
     await music_setup(hass, monkeypatch)
     covers = {"Black": _plain((10, 10, 10)), "White": _plain((255, 255, 255)), "Red": _plain((215, 40, 50))}
 
     async def fake_cover(self, scene_id, state):
-        palette = ms.extract_cover_palette(covers[state.attributes["media_album_name"]])
-        self._colors[scene_id] = (self._album_key(state), palette["colors"])
+        palette = extract_cover_palette(covers[state.attributes["media_album_name"]])
+        self._colors[scene_id] = (album_key(state), palette["colors"])
         self._pools[scene_id] = {"main": palette["main"], "accent": palette["accent"], "focus": 100,
                                  "dim": ms.DARK_DIM if palette["neutral"] == "dark" else None}
         return palette["colors"]
@@ -787,24 +793,24 @@ async def test_dark_cover_dims_and_the_next_cover_is_bright_again(hass: HomeAssi
     player(hass, PLAYER, "playing", album="Red")
     await activate(hass, scene_id)
     full = [attrs(light)["brightness"] for light in LIGHTS]
-    assert full[0] == 200 and attrs(LIGHTS[0])["xy_color"] != ms.WHITE
+    assert full[0] == 200 and attrs(LIGHTS[0])["xy_color"] != WHITE
 
     player(hass, PLAYER, "playing", album="Black")
     await wait(hass, 6)
     assert [attrs(light)["brightness"] for light in LIGHTS] == [round(b * ms.DARK_DIM) for b in full]
-    assert all(attrs(light)["xy_color"] == ms.WHITE for light in LIGHTS)
+    assert all(attrs(light)["xy_color"] == WHITE for light in LIGHTS)
 
     player(hass, PLAYER, "playing", album="White")
     await wait(hass, 6)
     assert [attrs(light)["brightness"] for light in LIGHTS] == full
-    assert all(attrs(light)["xy_color"] == ms.WHITE for light in LIGHTS)
+    assert all(attrs(light)["xy_color"] == WHITE for light in LIGHTS)
 
     player(hass, PLAYER, "playing", album="Black")
     await wait(hass, 6)
     player(hass, PLAYER, "playing", album="Red")
     await wait(hass, 6)
     assert [attrs(light)["brightness"] for light in LIGHTS] == full
-    assert attrs(LIGHTS[0])["xy_color"] != ms.WHITE
+    assert attrs(LIGHTS[0])["xy_color"] != WHITE
 
 
 # --- keep the lights on when the music stops (4.1, GitHub #31) -----------------------------------

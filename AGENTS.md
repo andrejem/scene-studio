@@ -12,10 +12,12 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
 ## Layout
 
 - `custom_components/scene_studio/` - the integration (Python, no external requirements)
-  - `__init__.py` - service registration and schemas
+  - `__init__.py` - setup and unload of the integration, nothing else (4.8.1)
+  - `services.py` - the services (`async_register_services`, table at its end), `schemas.py` - what they accept,
+    `activation.py` - `async_activate_scene`: starting a saved scene (services and time of day scenes)
   - `dynamic_scenes.py` - dynamic scene engine (endless loops applying shuffled presets)
     (4.2) a dynamic scene started from a saved scene has `saved_scene_id` in its parameters (set in
-    `async_activate_scene` through a context variable); the panel uses it for the running strip and the active tile,
+    `async_activate_scene` through the context variable `STARTED_FROM`); the panel uses it for the running strip and the active tile,
     and falls back to preset and room only without it.
   - `saved_scenes.py` - persistent saved scenes (HA storage) and mapping to service calls
   - `custom_presets.py` - presets created in the panel and overrides of built-in presets, stored in
@@ -44,6 +46,9 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     `accent`) go into the runtime preset as `roles` + `pools`; `presets.apply_preset` uses them only then.
     A cover without colors gives `WHITE` (`neutral`: `white` / `dark`); a dark one adds `dim` to the
     runtime preset, which `apply_preset` multiplies into the brightness until the next cover.
+    Split in 4.8.1: `cover_colors.py` (colors of a cover, blocking: run it in the executor), `speakers.py`
+    (`Speakers`: speaker of a room or the one that plays; `album_key`, `track_key`), `light_snapshot.py`
+    (`take_snapshot` / `async_restore`). `music_scenes.py` keeps the sessions and their events.
   - music activations wait up to 10 s for a cover (4.7.1): `_starting` holds them meanwhile. Whatever ends a music
     scene (stop services, another scene on its lights, deleting it, a newer activation) also has to remove it
     there; after every `await` on a cover, check that the activation / session is still the current one.
@@ -85,7 +90,7 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     (`limits_of`, `phase_at`, `next_changes`; settings in their own store, one for the integration) and
     time of day scenes: saved scenes with the preset `DAYTIME_PRESET_ID` and `daytime` (a saved scene
     per phase, `follow`). `Daytime.async_activate` starts the scene of the phase through
-    `async_activate_scene` (`__init__.py`); with `follow` it stays active until `release_lights`
+    `async_activate_scene` (`activation.py`); with `follow` it stays active until `release_lights`
     (called next to the one of the music scenes), stop or lights off. `sensor.py` shows the phase.
     3.11: extra time windows (`config["windows"]`, ids as keys next to day/dusk/night; `moments_of`,
     `day_order`, `fallback_phases` follow the order of the day). Every activation is tracked in `_following`
@@ -125,7 +130,7 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
   - `view.py`, `websocket_api.py` - panel registration, static assets, websocket commands
   - `data.py` - runtime data of the config entry (`entry.runtime_data`): saved scenes, dynamic
     scenes, optional lights, music scenes, gradient lamps. Created in `async_setup_entry`, stopped on
-    unload. Services are registered in `async_setup` and get the data with `get_data(hass)`
+    unload. Services are registered in `async_setup` (`services.py`) and get the data with `get_data(hass)`
   - `images.py` - preset pictures: built-in ones are public static files, the user's own pictures
     (uploads, hand-written custom presets) need a login and are linked with signed URLs (panel data,
     `entity_picture` of the scene entities, renewed every 12 hours)
@@ -146,7 +151,7 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     `en.json` is the fallback for every language without its own file
 - `js/` - panel source (React + TypeScript), built with webpack into `frontend/`:
   `App.tsx` tabs and data, `pages/ScenesPage.tsx` saved scenes by room, `pages/PresetApplyPage.tsx`
-  presets tab, `components/SceneEditor.tsx` scene editor, `components/Controls.tsx` form controls,
+  presets tab, `components/SceneEditor.tsx` scene editor (state, picture and name, saving; 4.8.1: its sections are in `components/editor/`, each gets the `scene` and `patch`), `sceneDraft.ts` the scene as the editor holds it and what is sent to Home Assistant (`editScene`, `sceneCall`, `savePayload`; a new scene setting belongs here), `components/Controls.tsx` form controls,
   `components/RunningStrip.tsx` running dynamic scenes, `components/PhotoPresetDialog.tsx` presets
   from photos, `components/ImportBanner.tsx` import from Scene Presets, `components/SoftFadeDialog.tsx` the list of lights with soft fade (icon in the header), `components/LampDetails.tsx` light details of the scene editor (4.0: one row per light, own mask per light; 4.3: the brightness slider shows the scene brightness while the light follows the scene, 0 % and *Off* are the same setting `light_brightness: 0`), `components/CoverRules.tsx` rules by cover color of a light (music scenes), `components/RoomCanvas.tsx` room canvas: `RoomPlanDialog` sets up the plan of a room (opened from the
   room headings of the scenes tab and from the scene editor, saves by itself), `RoomCanvas` with `preview` shows
@@ -223,10 +228,12 @@ pip install -r requirements_test.txt
 pytest
 npx tsc --noEmit -p .
 npx eslint js --ext .ts,.tsx
+npm run lint
+npm test
 ```
 
 GitHub runs the same on every push and pull request (`.github/workflows/tests.yml`: Python tests,
-frontend types, lint and build). Once a week `.github/workflows/tests-latest-ha.yml` runs the tests
+frontend types, lint, vitest tests next to the code (`js/*.test.ts`) and build). Once a week `.github/workflows/tests-latest-ha.yml` runs the tests
 against the newest Home Assistant release and beta; when it fails, a Home Assistant change affects
 Scene Studio – fix it before users update. When raising the pinned version in `requirements_test.txt`,
 keep the Python version in `tests.yml` in line with what that version needs.

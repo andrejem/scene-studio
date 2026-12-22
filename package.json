@@ -3,8 +3,9 @@
   "homepage": ".",
   "scripts": {
     "build": "webpack",
-    "lint": "eslint -c .automated.eslintrc.json .",
-    "lint_fix": "eslint -c .automated.eslintrc.json . --fix",
+    "test": "vitest run",
+    "lint": "eslint -c .automated.eslintrc.json js --ext .ts,.tsx",
+    "lint_fix": "eslint -c .automated.eslintrc.json js --ext .ts,.tsx --fix",
     "lint_pedantic": "eslint -c .pedantic.eslintrc.json ."
   },
   "eslintConfig": {
@@ -34,10 +35,11 @@
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "5.2.0",
     "style-loader": "4.0.0",
-    "terser-webpack-plugin": "5.3.14",
+    "terser-webpack-plugin": "^5.6.1",
     "ts-loader": "9.5.2",
     "tsutils": "3.21.0",
-    "webpack": "5.99.8",
+    "vitest": "^5.1.2",
+    "webpack": "^5.114.2",
     "webpack-cli": "6.0.1"
   },
   "dependencies": {

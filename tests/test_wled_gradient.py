@@ -9,6 +9,8 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
+from custom_components.scene_studio.light_snapshot import async_restore
+
 from .test_custom_presets import setup, userdata, runtime  # noqa: F401  (fixture and helpers)
 
 PRESET = "940fd864-51e1-4761-95d3-75d4d68835ea"  # Arctic aurora, several colors
@@ -417,14 +419,14 @@ async def test_music_restore_switches_a_segment_back_to_solid(hass: HomeAssistan
     # before the music the segment showed one color; the music gave it a gradient (effect Palette)
     calls = await _setup(hass, monkeypatch)
     saved = {"on": True, "brightness": 100, "color_mode": "xy", "xy_color": [0.3, 0.3], "color_temp_kelvin": None}
-    await runtime(hass).music_scenes._restore({"light.strip_0": saved})
+    await async_restore(hass, {"light.strip_0": saved})
     assert len(calls) == 1 and calls[0]["effect"] == "Solid" and calls[0]["xy_color"] == [0.3, 0.3]
 
 
 async def test_music_restore_leaves_the_effect_alone_without_the_option(hass: HomeAssistant, monkeypatch, userdata, aioclient_mock):
     calls = await _setup(hass, monkeypatch, enabled=False)
     saved = {"on": True, "brightness": 100, "color_mode": "xy", "xy_color": [0.3, 0.3], "color_temp_kelvin": None}
-    await runtime(hass).music_scenes._restore({"light.strip_0": saved})
+    await async_restore(hass, {"light.strip_0": saved})
     assert len(calls) == 1 and "effect" not in calls[0]
 
 

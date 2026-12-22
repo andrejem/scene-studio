@@ -34,13 +34,14 @@ def dynamic(hass):
 async def slow_music(hass, monkeypatch):
     """A music scene whose covers arrive when ``gate`` is set."""
     import custom_components.scene_studio.music_scenes as ms
+    from custom_components.scene_studio.speakers import album_key
 
     await music_setup(hass, monkeypatch)
     gate = asyncio.Event()
 
     async def cover(self, scene_id, state):
         await gate.wait()
-        self._colors[scene_id] = (self._album_key(state), COVER)
+        self._colors[scene_id] = (album_key(state), COVER)
         return COVER
 
     monkeypatch.setattr(ms.MusicScenes, "_colors_from_cover", cover)
@@ -91,6 +92,7 @@ async def test_a_running_music_scene_stopped_while_the_next_cover_loads(hass: Ho
 
 async def test_starting_a_music_scene_several_times_leaves_no_listeners(hass: HomeAssistant, monkeypatch, userdata):
     import custom_components.scene_studio.music_scenes as ms
+    from custom_components.scene_studio.speakers import album_key
 
     gate, scene_id = await slow_music(hass, monkeypatch)
     listening = []
@@ -251,7 +253,7 @@ def _picture(fmt, size):
 
 def test_a_picture_with_too_many_pixels_is_not_decoded(monkeypatch):
     from custom_components.scene_studio import pictures
-    from custom_components.scene_studio.music_scenes import extract_cover_palette
+    from custom_components.scene_studio.cover_colors import extract_cover_palette
     from custom_components.scene_studio.spatial import field_from_bytes
 
     monkeypatch.setattr(pictures, "MAX_PIXELS", 100_000)

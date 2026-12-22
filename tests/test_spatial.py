@@ -306,7 +306,7 @@ async def test_the_editor_previews_picture_colors(hass: HomeAssistant, monkeypat
 
 async def test_scenes_accept_and_keep_the_picture_setting(hass: HomeAssistant, monkeypatch, userdata):
     import voluptuous as vol
-    from custom_components.scene_studio import SPATIAL
+    from custom_components.scene_studio.schemas import SPATIAL
 
     assert SPATIAL({"colors": "picture"}) == {"direction": 0, "colors": "picture"}
     assert SPATIAL({"direction": 90}) == {"direction": 90}  # without the field nothing changes

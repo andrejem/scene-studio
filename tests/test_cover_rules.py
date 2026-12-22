@@ -9,6 +9,8 @@ from homeassistant.util import color as color_util
 
 from custom_components.scene_studio.cover_rules import GROUPS, group_of, lamp_colors, match
 
+from custom_components.scene_studio.cover_colors import extract_cover_palette
+
 from .test_custom_presets import setup, userdata, runtime  # noqa: F401  (fixture and helpers)
 from .test_music_scenes import (  # noqa: F401
     LIGHTS, MUSIC, PLAYER, _plain, activate, auto_enable_custom_integrations, music, music_setup, player, wait,
@@ -63,14 +65,15 @@ def test_the_rule_with_the_color_wins():
 
 async def _scene(hass, monkeypatch, rules, **extra):
     import custom_components.scene_studio.music_scenes as ms
+    from custom_components.scene_studio.speakers import album_key
 
     await music_setup(hass, monkeypatch)
     covers = {"Red": _plain((215, 40, 50)), "Blue": _plain((30, 60, 220)), "Black": _plain((10, 10, 10)),
               "Orange": _plain((235, 130, 20))}
 
     async def fake_cover(self, scene_id, state):
-        palette = ms.extract_cover_palette(covers[state.attributes["media_album_name"]])
-        self._colors[scene_id] = (self._album_key(state), palette["colors"])
+        palette = extract_cover_palette(covers[state.attributes["media_album_name"]])
+        self._colors[scene_id] = (album_key(state), palette["colors"])
         self._pools[scene_id] = {"main": palette["main"], "accent": palette["accent"], "focus": 100,
                                  "dim": ms.DARK_DIM if palette["neutral"] == "dark" else None}
         return palette["colors"]

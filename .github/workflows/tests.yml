@@ -5,6 +5,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   python:
     name: Python tests
@@ -26,7 +29,7 @@ jobs:
         run: python -m pytest tests -q
 
   frontend:
-    name: Frontend (types, lint, build)
+    name: Frontend (types, lint, tests, build)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -39,6 +42,10 @@ jobs:
       - name: Types
         run: npx tsc --noEmit -p .
       - name: Lint
-        run: npx eslint js --ext .ts,.tsx
+        run: |
+          npx eslint js --ext .ts,.tsx
+          npm run lint
+      - name: Tests
+        run: npm test
       - name: Build
         run: npm run build

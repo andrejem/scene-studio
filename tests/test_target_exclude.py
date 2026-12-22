@@ -248,7 +248,7 @@ async def test_hue_group_and_area_expand_on_request(hass: HomeAssistant, monkeyp
 
     music = runtime(hass).music_scenes
     player_areas = []
-    monkeypatch.setattr(music, "player_in_area", lambda area_id: player_areas.append(area_id))
+    monkeypatch.setattr(music.speakers, "in_area", lambda area_id: player_areas.append(area_id))
     registry.async_update_entity(group.entity_id, area_id=None)
     await music.async_adhoc_preset({"entity_id": group.entity_id})
     assert player_areas == []
