@@ -175,6 +175,21 @@ def resolve_entity_ids(hass, entity_id, depth=0, *, expand_groups=False, warn_mi
     return resolved_ids
 
 
+def area_of_entity(hass, entity_id):
+    """Room of an entity: its own, otherwise the one of its device."""
+    if not entity_id:
+        return None
+    entry = entity_registry.async_get(hass).async_get(entity_id)
+    if entry is None:
+        return None
+    if entry.area_id:
+        return entry.area_id
+    if entry.device_id:
+        device = device_registry.async_get(hass).async_get(entry.device_id)
+        return device.area_id if device else None
+    return None
+
+
 def get_config_entry(hass, entity_id):
     entity_reg = entity_registry.async_get(hass)
 
@@ -297,14 +312,14 @@ def split_off(hass, light_entity_ids, light_brightness, *, expand_groups=False):
     return on, off
 
 
-async def turn_off_lights(hass, light_entity_ids, transition):
+async def turn_off_lights(hass, light_entity_ids, transition, context=None):
     """Turn off the lights a scene switches off (0 % brightness)."""
     if not light_entity_ids:
         return
     await hass.services.async_call(
         "light", "turn_off",
         {"entity_id": list(light_entity_ids), "transition": transition},
-        blocking=False,
+        blocking=False, context=context,
     )
 
 

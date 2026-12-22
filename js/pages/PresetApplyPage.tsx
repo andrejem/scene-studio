@@ -210,7 +210,7 @@ export const PresetApplyPage: React.FunctionComponent<{
                 {
                     (expandable || expandGroups) &&
                     <SwitchRow label={t("expand_groups")} sub={t("expand_groups_help")} value={expandGroups}
-                               onChange={setExpandGroups} className={"expand-groups"}/>
+                        onChange={setExpandGroups} className={"expand-groups"}/>
                 }
 
                 <Segmented

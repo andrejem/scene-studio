@@ -85,6 +85,25 @@ def _save_image(image_b64):
     return USER_IMG_PREFIX + name
 
 
+def _write_with_image(data, item, image):
+    """Save the presets with a new picture for ``item`` (a preset or an override), if there is one.
+
+    The old picture goes only after the file that no longer names it is written: whatever fails before
+    that leaves the presets and their pictures as they were.
+    """
+    if not image:
+        _write(data)
+        return
+    old_img = item.get("img")
+    item["img"] = _save_image(image)
+    try:
+        _write(data)
+    except Exception:
+        _remove_image(item["img"])
+        raise
+    _remove_image(old_img)
+
+
 def _remove_image(img):
     """Remove an image stored by the panel; hand-made images are never touched."""
     if not img or not img.startswith(USER_IMG_PREFIX):
@@ -165,11 +184,7 @@ def save_preset(msg):
     preset["categoryId"] = _category(data, msg.get("category_id"), msg.get("new_category"), msg.get("default_category_name"))
     preset["bri"] = max(1, min(255, int(msg.get("bri", preset.get("bri", 255)))))
     preset["lights"] = _lights(msg.get("lights"))
-    if msg.get("image"):
-        old_img = preset.get("img")
-        preset["img"] = _save_image(msg["image"])
-        _remove_image(old_img)
-    elif existing is None:
+    if not msg.get("image") and existing is None:
         raise CustomPresetError("Please choose a photo or colors")
     if "generated" in msg:
         # the picture is the gradient of the colors (made in the panel), renewed with the colors
@@ -179,7 +194,7 @@ def save_preset(msg):
             preset.pop("generated", None)
     if existing is None:
         data["presets"].append(preset)
-    _write(data)
+    _write_with_image(data, preset, msg.get("image"))
     return preset
 
 
@@ -207,16 +222,12 @@ def set_override(preset_id, image, lights, bri=None):
     data = _read()
     overrides = data.setdefault("overrides", {})
     override = overrides.setdefault(preset_id, {})
-    if image:
-        old_img = override.get("img")
-        override["img"] = _save_image(image)
-        _remove_image(old_img)
     if lights:
         override["lights"] = _lights(lights)
     if bri is not None:
         override["bri"] = max(1, min(255, int(bri)))
     override["changed"] = int(time.time())
-    _write(data)
+    _write_with_image(data, override, image)
 
 
 def reset_override(preset_id):

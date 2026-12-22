@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from astral import Observer, SunDirection
 from astral.sun import time_at_elevation
 
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_point_in_time, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -265,7 +265,7 @@ class Daytime:
     def __init__(self, hass: HomeAssistant, store, activate: Callable):
         self.hass = hass
         self.store = store  # saved scenes
-        self._activate = activate  # async (scene, targets, transition) -> lights
+        self._activate = activate  # async (scene, targets, transition, context) -> lights
         self._settings = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self.config = normalize(None)
         self.phase = "day"
@@ -349,7 +349,7 @@ class Daytime:
         return running is not None and running.targets == targets
 
     async def async_activate(self, scene: dict, targets: dict | None = None, transition: int | None = None,
-                             step: int = 0) -> None:
+                             step: int = 0, context: Context | None = None) -> None:
         """Start the scene of the current phase. ``step`` (3.11): +1 / -1 go to the next / previous scene of
         the list while the scene is running; a repeated start does the same with the option ``cycle``."""
         settings = scene.get("daytime") or {}
@@ -372,7 +372,7 @@ class Daytime:
         self._stop_following(scene["id"])
         self._internal = True
         try:
-            lights = await self._activate(target, targets, transition)
+            lights = await self._activate(target, targets, transition, context)
         finally:
             self._internal = False
         if lights:

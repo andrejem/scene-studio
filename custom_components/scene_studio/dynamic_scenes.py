@@ -8,12 +8,17 @@ import uuid
 import asyncio
 import logging
 import random
+
+import voluptuous as vol
+
+from .options import LightOptions
 from .presets import apply_preset
 from .const import *
 
 _LOGGER = logging.getLogger(__name__)
 
 INITIAL_TRANSITION = 0.5
+MIN_INTERVAL = 1  # seconds: an interval of 0 would send commands to the lights without a pause
 
 
 def _pick(value_range):
@@ -44,13 +49,41 @@ class DynamicScene:
     def _get_light_states(self, light_entity_ids):
         return [self.hass.states.get(x) for x in light_entity_ids]
 
-    def _all_lights_off(self):
-        states = self._get_light_states(self.parameters.get("light_entity_ids", []))
-        return not any(state is not None and state.state == "on" for state in states)
-
     def _self_destruct(self):
         self._running = False
         self.self_destruct_callback(self.id)
+
+    async def _apply(self, light_entity_ids, transition, shuffle, smart_shuffle):
+        """The next colors for these lights, with the settings of the scene."""
+        await apply_preset(
+            self.hass,
+            self.parameters.get(ATTR_SCENE_PRESET_ID),
+            light_entity_ids,
+            transition,
+            shuffle=shuffle,
+            smart_shuffle=smart_shuffle,
+            options=LightOptions.from_data(self.parameters),
+        )
+
+    async def _run(self, loop):
+        """Run the loop of the scene; a scene whose loop fails ends instead of staying in the list as running."""
+        try:
+            await loop
+        except vol.Invalid as err:
+            _LOGGER.info("Dynamic scene stopped: %s", err)  # e.g. its preset was deleted
+            self._self_destruct()
+        except Exception:  # noqa: BLE001 - whatever went wrong, the scene does not run any more
+            _LOGGER.exception("Dynamic scene stopped")
+            self._self_destruct()
+
+    async def _run_light(self, entity_id):
+        """Loop of one light (per-light timing); the scene ends when no light is left."""
+        try:
+            await self._single_light_loop(entity_id)
+        except vol.Invalid as err:
+            _LOGGER.info("Dynamic scene: %s stopped: %s", entity_id, err)
+        except Exception:  # noqa: BLE001 - the other lights keep going
+            _LOGGER.exception("Dynamic scene: %s stopped", entity_id)
 
     async def _loop(self):
         run_count = 0
@@ -77,46 +110,16 @@ class DynamicScene:
                         if state and state.state == "on"
                     ]
 
-            await apply_preset(
-                self.hass,
-                self.parameters.get(ATTR_SCENE_PRESET_ID),
-                light_entity_ids,
-                transition,
-                self.parameters.get(ATTR_SHUFFLE),
-                smart_shuffle,
-                self.parameters.get(ATTR_BRIGHTNESS, None),
-                light_brightness=self.parameters.get(ATTR_LIGHT_BRIGHTNESS),
-                gradient=self.parameters.get(ATTR_GRADIENT, True),
-                saturation=self.parameters.get(ATTR_SATURATION),
-                brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
-                lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
-                spatial=self.parameters.get(ATTR_SPATIAL),
-                expand_groups=self.parameters.get(ATTR_EXPAND_GROUPS, False),
-            )
+            await self._apply(light_entity_ids, transition, self.parameters.get(ATTR_SHUFFLE), smart_shuffle)
             run_count += 1
 
-            await asyncio.sleep(self.interval)
+            await asyncio.sleep(max(MIN_INTERVAL, self.interval))
 
     async def _per_light_loop(self):
         light_entity_ids = list(self.parameters.get("light_entity_ids"))
 
         # First iteration: apply to all lights at once for instant results and to get all colors into rotation
-        await apply_preset(
-            self.hass,
-            self.parameters.get(ATTR_SCENE_PRESET_ID),
-            light_entity_ids,
-            INITIAL_TRANSITION,
-            True,
-            False,
-            self.parameters.get(ATTR_BRIGHTNESS, None),
-                light_brightness=self.parameters.get(ATTR_LIGHT_BRIGHTNESS),
-                gradient=self.parameters.get(ATTR_GRADIENT, True),
-                saturation=self.parameters.get(ATTR_SATURATION),
-                brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
-                lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
-                spatial=self.parameters.get(ATTR_SPATIAL),
-                expand_groups=self.parameters.get(ATTR_EXPAND_GROUPS, False),
-        )
+        await self._apply(light_entity_ids, INITIAL_TRANSITION, True, False)
 
         # Afterwards, every light runs on its own schedule
         for entity_id in light_entity_ids:
@@ -152,25 +155,10 @@ class DynamicScene:
                 # Same as in the regular loop: lights turned off by the user are left alone
                 return
 
-            await apply_preset(
-                self.hass,
-                self.parameters.get(ATTR_SCENE_PRESET_ID),
-                [entity_id],
-                round(_pick(transition_range), 1),
-                True,
-                True,
-                self.parameters.get(ATTR_BRIGHTNESS, None),
-                light_brightness=self.parameters.get(ATTR_LIGHT_BRIGHTNESS),
-                gradient=self.parameters.get(ATTR_GRADIENT, True),
-                saturation=self.parameters.get(ATTR_SATURATION),
-                brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
-                lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
-                spatial=self.parameters.get(ATTR_SPATIAL),
-                expand_groups=self.parameters.get(ATTR_EXPAND_GROUPS, False),
-            )
+            await self._apply([entity_id], round(_pick(transition_range), 1), True, True)
 
     def _start_light_loop(self, entity_id):
-        task = self.hass.async_create_task(self._single_light_loop(entity_id))
+        task = self.hass.async_create_task(self._run_light(entity_id))
         self._light_loops[entity_id] = task
         self._light_tasks.append(task)
 
@@ -199,9 +187,9 @@ class DynamicScene:
         self._running = True
 
         if self.per_light:
-            self._task = self.hass.async_create_task(self._per_light_loop())
+            self._task = self.hass.async_create_task(self._run(self._per_light_loop()))
         else:
-            self._task = self.hass.async_create_task(self._loop())
+            self._task = self.hass.async_create_task(self._run(self._loop()))
 
     def stop_loop(self):
         self._running = False
@@ -256,18 +244,6 @@ class DynamicSceneManager:
         for scene in self.dynamic_scenes.values():
             scene.stop_loop()
             scenes_to_delete.append(scene.id)
-
-        for scene_id in scenes_to_delete:
-            del self.dynamic_scenes[scene_id]
-
-    def stop_all_for_entity_id(self, entity_id):
-        scenes_to_delete = []
-
-        for scene in self.dynamic_scenes.values():
-            entity_ids = scene.parameters.get("light_entity_ids", [])
-            if entity_id in entity_ids:
-                scene.stop_loop()
-                scenes_to_delete.append(scene.id)
 
         for scene_id in scenes_to_delete:
             del self.dynamic_scenes[scene_id]

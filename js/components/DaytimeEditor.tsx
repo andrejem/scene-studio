@@ -8,7 +8,7 @@ import {Key, Translate} from "../i18n";
 import {
     DAYTIME_PRESET_ID, DaytimeConfig, DaytimePhase, DaytimeState, DaytimeWindow, PHASES, SavedScene, areaName, newId, sceneAreaId, sceneEntityId, stripRoomName
 } from "../tunables";
-import {SceneDraft} from "./SceneEditor";
+import {SceneDraft} from "../sceneDraft";
 
 const PHASE_ICON: {[phase: string]: string} = {day: "mdi:white-balance-sunny", dusk: "mdi:weather-sunset", night: "mdi:weather-night"};
 const phaseIcon = (phase: string): string => PHASE_ICON[phase] ?? "mdi:clock-outline";
@@ -173,7 +173,7 @@ export const DaytimeSettings: React.FunctionComponent<{
                                     />
                                     <span className={"sp-grow"}/>
                                     <button className={"sp-icon-btn daytime-window-remove"} aria-label={t("daytime_window_remove")} title={t("daytime_window_remove")}
-                                            onClick={() => setConfig(prev => ({...prev, windows: windowsOf(prev).filter(x => x.id !== w.id)}))}>
+                                        onClick={() => setConfig(prev => ({...prev, windows: windowsOf(prev).filter(x => x.id !== w.id)}))}>
                                         <HaIcon icon={"mdi:close"} size={20}/>
                                     </button>
                                 </div>
@@ -181,7 +181,7 @@ export const DaytimeSettings: React.FunctionComponent<{
                                     <label className={"sp-field"}>
                                         <span className={"sp-field-label"}>{t("daytime_window_direction")}</span>
                                         <select className={"sp-input daytime-window-direction"} value={w.direction}
-                                                onChange={(e) => setWindow(w.id, {direction: e.target.value})}>
+                                            onChange={(e) => setWindow(w.id, {direction: e.target.value})}>
                                             <option value={"evening"}>{t("daytime_window_evening")}</option>
                                             <option value={"morning"}>{t("daytime_window_morning")}</option>
                                         </select>
@@ -190,29 +190,29 @@ export const DaytimeSettings: React.FunctionComponent<{
                                         <span className={"sp-field-label"}>{t(w.direction === "morning" ? "daytime_sun_above" : "daytime_sun_below")}</span>
                                         <span className={"sp-daytime-sun"}>
                                             <input type={"number"} className={"sp-input daytime-window-elevation"} min={-60} max={60} step={1} placeholder={"–"}
-                                                   value={w.elevation !== null ? String(w.elevation) : ""}
-                                                   onChange={(e) => setWindow(w.id, {elevation: e.target.value === "" ? null : Number(e.target.value)})}/>
+                                                value={w.elevation !== null ? String(w.elevation) : ""}
+                                                onChange={(e) => setWindow(w.id, {elevation: e.target.value === "" ? null : Number(e.target.value)})}/>
                                             <span className={"sp-secondary"}>°</span>
                                         </span>
                                     </label>
                                     <label className={"sp-field"}>
                                         <span className={"sp-field-label"}>{t("daytime_earliest")}</span>
                                         <input type={"time"} className={"sp-input daytime-window-earliest"} value={w.earliest ?? ""}
-                                               onChange={(e) => setWindow(w.id, {earliest: e.target.value || null})}/>
+                                            onChange={(e) => setWindow(w.id, {earliest: e.target.value || null})}/>
                                     </label>
                                     <label className={"sp-field"}>
                                         <span className={"sp-field-label"}>{t("daytime_latest")}</span>
                                         <input type={"time"} className={"sp-input daytime-window-latest"} value={w.latest ?? ""}
-                                               onChange={(e) => setWindow(w.id, {latest: e.target.value || null})}/>
+                                            onChange={(e) => setWindow(w.id, {latest: e.target.value || null})}/>
                                     </label>
                                 </div>
                             </div>
                         ))}
                         <button className={"sp-btn daytime-window-add"} disabled={windows.length >= 12}
-                                onClick={() => setConfig(prev => ({
-                                    ...prev,
-                                    windows: [...windowsOf(prev), {id: newWindowId(), name: "", direction: "evening", elevation: null, earliest: "12:00", latest: null}]
-                                }))}>
+                            onClick={() => setConfig(prev => ({
+                                ...prev,
+                                windows: [...windowsOf(prev), {id: newWindowId(), name: "", direction: "evening", elevation: null, earliest: "12:00", latest: null}]
+                            }))}>
                             <HaIcon icon={"mdi:plus"} size={18}/>
                             {t("daytime_window_add")}
                         </button>

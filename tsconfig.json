@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "es6",
-    "lib": ["DOM", "DOM.Iterable", "ESNext"],
+    "lib": [
+      "DOM",
+      "DOM.Iterable",
+      "ESNext"
+    ],
     "allowJs": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -15,7 +19,17 @@
     "isolatedModules": true,
     "noEmit": false,
     "noImplicitAny": false,
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "types": [
+      "react",
+      "react-dom"
+    ]
   },
-  "include": ["js"]
+  "include": [
+    "js"
+  ],
+  "exclude": [
+    "node_modules",
+    "js/**/*.test.ts"
+  ]
 }

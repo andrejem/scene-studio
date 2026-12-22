@@ -14,27 +14,13 @@ of them is on (kept in memory, like the lamp modes of a button).
 from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
+from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .daytime import is_daytime_scene
 from .music_scenes import is_music_scene
-from .util import ensure_list
-
-
-def _entity_area(hass: HomeAssistant, entity_id: str | None) -> str | None:
-    if not entity_id:
-        return None
-    entry = er.async_get(hass).async_get(entity_id)
-    if entry is None:
-        return None
-    if entry.area_id:
-        return entry.area_id
-    if entry.device_id:
-        device = dr.async_get(hass).async_get(entry.device_id)
-        return device.area_id if device else None
-    return None
+from .util import area_of_entity, ensure_list
 
 
 def scene_entity_id(hass: HomeAssistant, scene_id: str) -> str | None:
@@ -43,7 +29,7 @@ def scene_entity_id(hass: HomeAssistant, scene_id: str) -> str | None:
 
 def area_of_scene(hass: HomeAssistant, scene: dict) -> str | None:
     """The room of a saved scene: area of its scene entity, else the one area of its targets."""
-    area = _entity_area(hass, scene_entity_id(hass, scene["id"]))
+    area = area_of_entity(hass, scene_entity_id(hass, scene["id"]))
     if area:
         return area
     targets = scene.get("targets") or {}
@@ -52,7 +38,7 @@ def area_of_scene(hass: HomeAssistant, scene: dict) -> str | None:
         return areas[0]
     if areas:
         return None
-    found = {_entity_area(hass, entity_id) for entity_id in ensure_list(targets.get("entity_id") or [])}
+    found = {area_of_entity(hass, entity_id) for entity_id in ensure_list(targets.get("entity_id") or [])}
     return found.pop() if len(found) == 1 else None
 
 
@@ -67,7 +53,7 @@ def room_scenes(hass: HomeAssistant, store, area_id: str) -> list[dict]:
 
 def room_lights_on(hass: HomeAssistant, area_id: str) -> bool:
     for state in hass.states.async_all("light"):
-        if state.state == "on" and _entity_area(hass, state.entity_id) == area_id:
+        if state.state == "on" and area_of_entity(hass, state.entity_id) == area_id:
             return True
     return False
 

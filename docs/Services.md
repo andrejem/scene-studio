@@ -13,6 +13,9 @@ The preset **Music** (`b1c7e3d2-2f4a-4c39-9d7e-6a1f0c5e8b42`) takes the colors o
 that is playing in the room of the lights; without music, `apply_preset` and `start_dynamic_scene`
 do nothing with it ([music scenes](Music%20scenes.md)).
 
+Users need permission to control the lights: a user with read access only cannot start, stop, save or
+delete scenes. Automations are not affected.
+
 ## Apply presets
 
 ### `get_presets`
@@ -97,7 +100,7 @@ Starts a loop that applies the preset with smart shuffled colors again and again
 | Field | Required | Description |
 |---|---|---|
 | `preset_id`, `targets`, `brightness` | | as for `apply_preset` (`preset_id` and `targets` required) |
-| `interval` | | Seconds between color changes (all lights together) |
+| `interval` | | Seconds between color changes (all lights together), at least 1 |
 | `transition` | | Transition of a color change in seconds |
 | `interval_min`, `interval_max` | | Per-light timing: every light waits a random time in this range ([details](Per-light%20timing.md)) |
 | `transition_min`, `transition_max` | | Per-light timing: random transition in this range |

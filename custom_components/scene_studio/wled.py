@@ -41,7 +41,7 @@ def preset_list(hass: HomeAssistant, light_entity_id: str) -> list[str]:
     return [option for option in (state.attributes.get("options") or []) if option]
 
 
-async def apply_light_presets(hass: HomeAssistant, light_presets, light_entity_ids) -> list[str]:
+async def apply_light_presets(hass: HomeAssistant, light_presets, light_entity_ids, context=None) -> list[str]:
     """Lights with a WLED preset show it instead of the colors and brightness of the scene.
 
     Returns the lights without a preset; those go on as before. A preset the device does not
@@ -56,11 +56,11 @@ async def apply_light_presets(hass: HomeAssistant, light_presets, light_entity_i
             continue
         state = hass.states.get(entity_id)
         if state is None or state.state != "on":
-            await hass.services.async_call("light", "turn_on", {"entity_id": entity_id}, blocking=False)
+            await hass.services.async_call("light", "turn_on", {"entity_id": entity_id}, blocking=False, context=context)
         await hass.services.async_call(
             "select", "select_option",
             {"entity_id": preset_select(hass, entity_id), "option": preset},
-            blocking=False,
+            blocking=False, context=context,
         )
         done.append(entity_id)
     return [entity_id for entity_id in light_entity_ids if entity_id not in done]
