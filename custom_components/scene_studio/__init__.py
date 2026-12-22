@@ -289,11 +289,11 @@ async def async_activate_scene(hass, scene, override=None, dynamic=None, transit
         lights = _lights_of(hass, scene.get(ATTR_TARGETS) or {}, scene.get(ATTR_EXCLUDE),
                             scene.get(ATTR_KEEP_GROUPS), expand_groups=scene.get(ATTR_EXPAND_GROUPS, False))
         if service == SERVICE_APPLY_PRESET:
-            # A running dynamic scene on these lights would immediately override the static one
+            # A running dynamic scene on these lights would immediately override the static one. Only
+            # the lights of the scene: a dynamic scene on lights it leaves out keeps going
             await hass.services.async_call(
                 DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS,
-                {ATTR_TARGETS: service_data[ATTR_TARGETS],
-                 ATTR_EXPAND_GROUPS: scene.get(ATTR_EXPAND_GROUPS, False)}, blocking=True,
+                {ATTR_TARGETS: {"entity_id": lights}}, blocking=True,
             )
     token = _STARTED_FROM.set(None if override else scene_id)
     try:

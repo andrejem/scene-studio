@@ -97,7 +97,7 @@ Starts a loop that applies the preset with smart shuffled colors again and again
 | Field | Required | Description |
 |---|---|---|
 | `preset_id`, `targets`, `brightness` | | as for `apply_preset` (`preset_id` and `targets` required) |
-| `interval` | | Seconds between color changes (all lights together) |
+| `interval` | | Seconds between color changes (all lights together), at least 1 |
 | `transition` | | Transition of a color change in seconds |
 | `interval_min`, `interval_max` | | Per-light timing: every light waits a random time in this range ([details](Per-light%20timing.md)) |
 | `transition_min`, `transition_max` | | Per-light timing: random transition in this range |

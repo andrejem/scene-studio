@@ -7,6 +7,8 @@
 # hiding built-in presets (set_preset_hidden), order of saved scenes (set_scene_order)
 # Modified by bxjrke (2026): expose on/off-only light capability to the scene editor.
 
+import asyncio
+
 import voluptuous as vol
 from homeassistant.components import websocket_api
 import homeassistant.helpers.config_validation as cv
@@ -328,13 +330,17 @@ def async_setup_websocket_api(_hass, dynamic_scene_manager, saved_scene_store=No
         if saved_scene_store is not None:
             saved_scene_store.notify_preset_changed(preset_id)
 
+    # one change of the presets file at a time: every job reads it, changes it and writes it back
+    presets_lock = asyncio.Lock()
+
     async def _run(hass, connection, msg, job, *args):
-        try:
-            result = await hass.async_add_executor_job(job, *args)
-        except CustomPresetError as err:
-            connection.send_error(msg["id"], "invalid_preset", str(err))
-            return None, False
-        await async_reload_preset_data(hass)
+        async with presets_lock:
+            try:
+                result = await hass.async_add_executor_job(job, *args)
+            except CustomPresetError as err:
+                connection.send_error(msg["id"], "invalid_preset", str(err))
+                return None, False
+            await async_reload_preset_data(hass)
         return result, True
 
     @websocket_api.websocket_command(

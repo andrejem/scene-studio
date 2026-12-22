@@ -20,9 +20,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import color as color_util
 
-from .util import pixels_of
 from .const import DOMAIN
-from .util import resolve_entity_ids
+from .pictures import open_rgb
+from .util import pixels_of, resolve_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -164,11 +164,9 @@ class RoomPlans:
 def _field_from_image(source) -> list | None:
     """Rows of (r, g, b), blocking (PIL). ``source`` is a path or the bytes of a picture."""
     try:
-        import io
+        from PIL import ImageFilter
 
-        from PIL import Image, ImageFilter
-
-        image = Image.open(io.BytesIO(source) if isinstance(source, (bytes, bytearray)) else source).convert("RGB")
+        image = open_rgb(source, FIELD_SIDE * 4)
         image.thumbnail((FIELD_SIDE * 4, FIELD_SIDE * 4))
         image = image.filter(ImageFilter.GaussianBlur(4))
         width, height = max(1, round(image.width / 4)), max(1, round(image.height / 4))

@@ -13,7 +13,6 @@ import asyncio
 import colorsys
 import contextvars
 import functools
-import io
 import math
 import logging
 import time
@@ -50,6 +49,7 @@ from .const import (
 )
 from .file_utils import PRESET_DATA, RUNTIME_PRESETS
 from .data import find_data
+from .pictures import open_rgb
 from .presets import apply_preset, is_onoff_light
 from .optional_lights import split_optional
 from .saved_scenes import build_service_call
@@ -104,11 +104,9 @@ def _cover_hsv(data: bytes, max_colors: int, focus: int) -> tuple[list[tuple[flo
     value, so small but vivid accents count and pale colors are ignored), 0 = area (every pixel counts
     the same, pale areas such as a light sky included). Values in between mix both.
     """
-    from PIL import Image  # Pillow ships with Home Assistant
-
     f = min(100, max(0, focus)) / 100
     min_sat = 0.06 + 0.19 * f  # 0.25 for vivid: black, white, grey are nothing a lamp can show nicely
-    image = Image.open(io.BytesIO(data)).convert("RGB")
+    image = open_rgb(data, 96)
     image.thumbnail((96, 96))
     pixels = pixels_of(image)
     bins = 24
@@ -251,6 +249,9 @@ class MusicScenes:
         self._sleeping: dict[str, tuple[dict, object, object]] = {}
         self._colors: dict[str, tuple[str | None, list]] = {}  # scene_id -> (album, colors)
         self._pools: dict[str, dict] = {}  # scene_id -> main and accent colors of that cover, focus used
+        # scene_id -> lights of the activation that is waiting for its cover (up to 10 s). It goes on only
+        # while its entry is still here: stopping, another scene or a newer activation removes it.
+        self._starting: dict[str, list[str]] = {}
         self._unsub_players = None
         self._unsub_store = store.add_listener(self._on_store_change)
         # The speaker of a room can change when a scene or a speaker is moved to another room
@@ -433,6 +434,7 @@ class MusicScenes:
             session = self.sessions.get(scene_id)
             if session is not None:
                 self._drop(scene_id)
+            self._starting.pop(scene_id, None)
             RUNTIME_PRESETS.pop(runtime_preset_id(scene_id), None)
         self._subscribe_players()
 
@@ -605,6 +607,9 @@ class MusicScenes:
             snapshot.update({entity_id: saved for entity_id, saved in previous.snapshot.items() if entity_id in snapshot})
             self._cancel_timers(previous)
         # Another music scene on these lights hands over: its state from before the music is kept
+        for other_id, other_lights in list(self._starting.items()):
+            if other_id != scene_id and set(other_lights) & set(lights):
+                self._starting.pop(other_id)
         for other_id, other in list(self.sessions.items()):
             if other_id != scene_id and set(other.lights) & set(lights):
                 if previous is None:
@@ -625,11 +630,23 @@ class MusicScenes:
         if colors is not None and self._pools.get(scene_id, {}).get("focus", 100) != focus:
             colors = None  # the color choice of the scene was changed: read the cover again
         if colors is None and self._playing(player):
-            colors = await self._colors_from_cover(scene_id, state)
+            self._starting[scene_id] = lights  # this very list marks this activation
+            try:
+                colors = await self._colors_from_cover(scene_id, state)
+            finally:
+                current = self._starting.get(scene_id) is lights
+                if current:
+                    self._starting.pop(scene_id)
+            if not current:
+                _LOGGER.debug("Music scene %s was stopped or started again while its cover was read", scene["name"])
+                return
+        else:
+            self._starting.pop(scene_id, None)  # replaces an activation that still waits
         session.album = album
         session.track = self._track_key(state) if self._playing(player) else None
         session.last_change = time.monotonic()
         session.applied = previous is not None and previous.applied
+        self._drop(scene_id)  # timers and listeners of the session it replaces
         self.sessions[scene_id] = session
         self._watch_lights(session)
         if colors:
@@ -653,7 +670,8 @@ class MusicScenes:
             await self._end_rule_effects(session, [entity_id for entity_id in session.fx if entity_id not in actions])
             if service == SERVICE_APPLY_PRESET or not rest:
                 await self.hass.services.async_call(
-                    DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS, {ATTR_TARGETS: data[ATTR_TARGETS]}, blocking=True
+                    DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS, {ATTR_TARGETS: {"entity_id": session.lights}},
+                    blocking=True,
                 )
             if rest:
                 await self.hass.services.async_call(DOMAIN, service, data, blocking=True)
@@ -832,6 +850,8 @@ class MusicScenes:
         preset_id = runtime_preset_id(scene_id)
         if new_cover:
             colors = await self._colors_from_cover(scene_id, state)
+            if self.sessions.get(scene_id) is not session:
+                return  # stopped or started again while the cover was read
             if session.waiting:
                 # the music is back (option "keep_on"): go on like a fresh start, with the colors
                 # from before if this cover cannot be read
@@ -874,6 +894,7 @@ class MusicScenes:
                 brighten_deep=scene.get("brighten_deep"),
                 lighten_deep=scene.get("lighten_deep"),
                 spatial=scene.get("spatial"),
+                expand_groups=scene.get("expand_groups", False),
             )
         finally:
             _INTERNAL.reset(token)
@@ -925,28 +946,31 @@ class MusicScenes:
             _INTERNAL.reset(token)
         _LOGGER.debug("Music scene %s ended, lights restored", scene_id)
 
+    def _with_members(self, light_entity_ids) -> set[str]:
+        """These lights and, for groups, the lights in them (to compare on member level)."""
+        lights = set(light_entity_ids)
+        for entity_id in light_entity_ids:
+            lights.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
+        return lights
+
     @callback
     def release_lights(self, light_entity_ids) -> None:
         """Another scene was started on these lights: music sessions on them end without restoring."""
-        if self.is_internal() or not (self.sessions or self._sleeping):
+        if self.is_internal() or not (self.sessions or self._sleeping or self._starting):
             return
-        lights = set(light_entity_ids)
-        for entity_id in list(lights):
-            lights.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
+        lights = self._with_members(light_entity_ids)
         for scene_id, session in list(self.sessions.items()):
-            session_lights = set(session.lights)
-            for entity_id in session.lights:
-                session_lights.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
-            if lights & session_lights:
+            if lights & self._with_members(session.lights):
                 self._dismissed.add(scene_id)
                 self._drop(scene_id)
                 self._stop_loop(scene_id)
+        for scene_id, starting in list(self._starting.items()):
+            if lights & self._with_members(starting):
+                self._dismissed.add(scene_id)
+                self._starting.pop(scene_id)
         for scene_id in list(self._sleeping):
             scene = self.store.get(scene_id)
-            scene_lights = set() if scene is None else set(self._scene_lights(scene))
-            for entity_id in list(scene_lights):
-                scene_lights.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
-            if scene is None or lights & scene_lights:
+            if scene is None or lights & self._with_members(self._scene_lights(scene)):
                 self._wake_cancel(scene_id)
 
     @callback
@@ -957,6 +981,8 @@ class MusicScenes:
         for scene_id in list(self.sessions):
             self._dismissed.add(scene_id)
             self._drop(scene_id)
+        self._dismissed.update(self._starting)
+        self._starting.clear()
         for scene_id in list(self._sleeping):
             self._wake_cancel(scene_id)
 
@@ -969,7 +995,7 @@ class MusicScenes:
     def _on_service_call(self, event: Event):
         """A scene of Home Assistant was started: music scenes on its lights end (like with a scene of
         Scene Studio). Changing lights directly (dimming, a color, on/off) does not end them."""
-        if self.is_internal() or not (self.sessions or self._sleeping or self.also_release):
+        if self.is_internal() or not (self.sessions or self._sleeping or self._starting or self.also_release):
             return
         data = event.data.get("service_data") or {}
         if event.data.get("service") == "apply":
@@ -987,10 +1013,7 @@ class MusicScenes:
         if lights:
             self.release_lights(lights)
             if self.also_release:
-                members = set(lights)
-                for entity_id in lights:
-                    members.update(resolve_entity_ids(self.hass, entity_id, expand_groups=True, warn_missing=False))
-                self.also_release(members)
+                self.also_release(self._with_members(lights))
 
     def _stop_loop(self, scene_id: str) -> None:
         """The color loop of an ended music scene must not go on (or come back with the lights)."""
@@ -1074,6 +1097,7 @@ class MusicScenes:
 
     @callback
     def async_shutdown(self):
+        self._starting.clear()
         for scene_id in list(self.sessions):
             self._drop(scene_id)
         for scene_id in list(self._sleeping):
