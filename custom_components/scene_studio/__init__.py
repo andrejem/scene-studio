@@ -17,6 +17,7 @@
 # Modified by firepinn (2026): gradient lamps get the config entry for the option wled_gradients.
 
 import contextvars
+from dataclasses import asdict, dataclass, replace
 import voluptuous as vol
 import homeassistant.helpers.config_validation as cv
 import logging
@@ -26,7 +27,9 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.service import async_register_admin_service
 from .const import *
 
-from .dynamic_scenes import DynamicScene, DynamicSceneManager
+from .dynamic_scenes import DynamicSceneManager
+from .options import LightOptions
+from .permissions import async_check_control
 from .presets import apply_preset, apply_light_effects, apply_light_power
 from .wled import apply_light_presets
 from .cover_rules import GROUPS as COLOR_GROUPS
@@ -257,12 +260,12 @@ ATTR_SAVED_SCENE_ID = "saved_scene_id"
 def _lights_of(hass, targets, exclude=None, keep_groups=None, *, expand_groups=False):
     return lights_of_targets(hass, targets, exclude, keep_groups, expand_groups=expand_groups)
 
-async def async_activate_scene(hass, scene, override=None, dynamic=None, transition=None):
+async def async_activate_scene(hass, scene, override=None, dynamic=None, transition=None, context=None):
     """Start a saved scene (not a time of day scene) and return the lights it was put on."""
     d = get_data(hass)
     scene_id = scene["id"]
     if is_music_scene(scene) and not override:
-        await d.music_scenes.async_activate(scene)
+        await d.music_scenes.async_activate(scene, context)
         return _lights_of(hass, scene.get(ATTR_TARGETS) or {}, scene.get(ATTR_EXCLUDE),
                           scene.get(ATTR_KEEP_GROUPS), expand_groups=scene.get(ATTR_EXPAND_GROUPS, False))
 
@@ -293,174 +296,129 @@ async def async_activate_scene(hass, scene, override=None, dynamic=None, transit
             # the lights of the scene: a dynamic scene on lights it leaves out keeps going
             await hass.services.async_call(
                 DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS,
-                {ATTR_TARGETS: {"entity_id": lights}}, blocking=True,
+                {ATTR_TARGETS: {"entity_id": lights}}, blocking=True, context=context,
             )
     token = _STARTED_FROM.set(None if override else scene_id)
     try:
-        await hass.services.async_call(DOMAIN, service, service_data, blocking=True)
+        await hass.services.async_call(DOMAIN, service, service_data, blocking=True, context=context)
     finally:
         _STARTED_FROM.reset(token)
     return lights
 
 
+@dataclass
+class PreparedLights:
+    """The lights of a service call, ready for the colors of the preset."""
+
+    preset_id: str
+    lights: list[str]  # they get the colors
+    optional_on: list[str]  # optional lights that are on: they get the colors too
+    optional_ids: list[str]  # all optional lights
+    transition: float
+    options: LightOptions
+
+
 async def async_setup(hass, config):
     # Services are registered once; they work on the runtime data of the loaded config entry.
 
-    async def apply_preset_service(call):
+    async def prepare(call, before_start=None) -> PreparedLights | None:
+        """What applying a preset once and starting a dynamic scene have in common: resolve the lights,
+        take them over from whatever controls them, and deal with those that do not get colors (plugs,
+        0 %, effects, WLED presets). None: the preset "Music" without music."""
         d = get_data(hass)
-        preset_id = call.data.get(ATTR_SCENE_PRESET_ID)
-        targets = call.data.get(ATTR_TARGETS)
+        data = call.data
+        targets = data.get(ATTR_TARGETS)
+        options = LightOptions.from_data(data)
+        preset_id = data.get(ATTR_SCENE_PRESET_ID)
         if preset_id == DAYTIME_PRESET_ID:
             raise vol.Invalid("The preset 'Time of day' has no colors: save it as a scene and choose a scene per time of day.")
+        lights, optional_on, optional_ids = split_optional(
+            hass, lights_of_call(data), data.get(ATTR_OPTIONAL), data.get(ATTR_KEEP_GROUPS),
+            expand_groups=options.expand_groups, targets=targets, exclude=data.get(ATTR_EXCLUDE),
+        )
+        await async_check_control(hass, call.context, lights + optional_ids)
         if preset_id == MUSIC_PRESET_ID:
             # Colors of the cover playing in the room right now; no music, nothing happens
-            preset_id = await d.music_scenes.async_adhoc_preset(
-                targets, expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False))
-            if preset_id is None:
-                return
-        brightness_override = call.data.get(ATTR_BRIGHTNESS)
-        transition = call.data.get(ATTR_TRANSITION, 1)
-        shuffle = call.data.get(ATTR_SHUFFLE, False)
-        smart_shuffle = call.data.get(ATTR_SMART_SHUFFLE, False)
-
-        light_entity_ids = lights_of_targets(
-            hass, targets, call.data.get(ATTR_EXCLUDE), call.data.get(ATTR_KEEP_GROUPS),
-            expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False),
-        )
-        light_entity_ids, optional_on, optional_ids = split_optional(
-            hass, light_entity_ids, call.data.get(ATTR_OPTIONAL), call.data.get(ATTR_KEEP_GROUPS),
-            expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False),
-            targets=targets, exclude=call.data.get(ATTR_EXCLUDE),
-        )
-        d.optional_lights.forget_overlapping(light_entity_ids, optional_ids)
-        d.music_scenes.release_lights(light_entity_ids + optional_ids)
-        d.daytime.release_lights(light_entity_ids + optional_ids)
-        light_entity_ids = await apply_light_power(hass, call.data.get(ATTR_LIGHT_POWER), light_entity_ids)
-        light_brightness = call.data.get(ATTR_LIGHT_BRIGHTNESS)
-        light_entity_ids, off_ids = split_off(hass, light_entity_ids, light_brightness,
-                                               expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False))
-        optional_on, optional_off = split_off(hass, optional_on, light_brightness,
-                                             expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False))
-        await turn_off_lights(hass, off_ids + optional_off, transition)
-
-        # Lights with an effect show it instead of the preset (optional lights get the preset as before)
-        light_entity_ids = await apply_light_presets(hass, call.data.get(ATTR_LIGHT_PRESETS), light_entity_ids)
-        light_entity_ids = await apply_light_effects(
-            hass, call.data.get(ATTR_LIGHT_EFFECTS), light_entity_ids, transition)
-
-        await apply_preset(
-            hass,
-            preset_id,
-            light_entity_ids + optional_on,
-            transition,
-            shuffle,
-            smart_shuffle,
-            brightness_override,
-            light_brightness=call.data.get(ATTR_LIGHT_BRIGHTNESS),
-            gradient=call.data.get(ATTR_GRADIENT, True),
-            saturation=call.data.get(ATTR_SATURATION),
-            brighten_deep=call.data.get(ATTR_BRIGHTEN_DEEP),
-            lighten_deep=call.data.get(ATTR_LIGHTEN_DEEP),
-            spatial=call.data.get(ATTR_SPATIAL),
-            expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False),
-        )
-        d.optional_lights.register(
-            optional_ids, light_entity_ids, preset_id, brightness_override,
-            light_brightness=call.data.get(ATTR_LIGHT_BRIGHTNESS),
-            saturation=call.data.get(ATTR_SATURATION),
-            brighten_deep=call.data.get(ATTR_BRIGHTEN_DEEP),
-            lighten_deep=call.data.get(ATTR_LIGHTEN_DEEP),
-            spatial=call.data.get(ATTR_SPATIAL),
-            expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False),
-        )
-
-
-    async def start_dynamic_scene(call):
-        d = get_data(hass)
-        preset_id = call.data.get(ATTR_SCENE_PRESET_ID)
-        targets = call.data.get(ATTR_TARGETS)
-        interval = call.data.get(ATTR_INTERVAL)
-        if preset_id == DAYTIME_PRESET_ID:
-            raise vol.Invalid("The preset 'Time of day' has no colors: save it as a scene and choose a scene per time of day.")
-        if preset_id == MUSIC_PRESET_ID:
-            # Colors of the cover playing in the room right now; no music, nothing happens
-            preset_id = await d.music_scenes.async_adhoc_preset(
-                targets, expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False))
+            preset_id = await d.music_scenes.async_adhoc_preset(targets, expand_groups=options.expand_groups)
             if preset_id is None:
                 return None
+        if before_start is not None:
+            await before_start(call)
 
-        # always stop any existing actions first
-        await stop_dynamic_scenes_for_targets(call)
+        d.optional_lights.forget_overlapping(lights, optional_ids)
+        d.music_scenes.release_lights(lights + optional_ids)
+        d.daytime.release_lights(lights + optional_ids)
+        transition = data.get(ATTR_TRANSITION, 1)
+        lights = await apply_light_power(hass, data.get(ATTR_LIGHT_POWER), lights, call.context)
+        lights, off = split_off(hass, lights, options.light_brightness, expand_groups=options.expand_groups)
+        optional_on, optional_off = split_off(
+            hass, optional_on, options.light_brightness, expand_groups=options.expand_groups)
+        await turn_off_lights(hass, off + optional_off, transition, call.context)
+        # Lights with an effect show it instead of the preset (optional lights get the preset as before)
+        lights = await apply_light_presets(hass, data.get(ATTR_LIGHT_PRESETS), lights, call.context)
+        lights = await apply_light_effects(hass, data.get(ATTR_LIGHT_EFFECTS), lights, transition, call.context)
+        return PreparedLights(preset_id, lights, optional_on, optional_ids, transition, options)
 
-        brightness_override = call.data.get(ATTR_BRIGHTNESS)
-        transition = call.data.get(ATTR_TRANSITION, 1)
-        shuffle = True
-
-        light_entity_ids = lights_of_targets(
-            hass, targets, call.data.get(ATTR_EXCLUDE), call.data.get(ATTR_KEEP_GROUPS),
-            expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False),
+    def lights_of_call(data) -> list[str]:
+        return lights_of_targets(
+            hass, data.get(ATTR_TARGETS), data.get(ATTR_EXCLUDE), data.get(ATTR_KEEP_GROUPS),
+            expand_groups=data.get(ATTR_EXPAND_GROUPS, False),
         )
-        light_entity_ids, optional_on, optional_ids = split_optional(
-            hass, light_entity_ids, call.data.get(ATTR_OPTIONAL), call.data.get(ATTR_KEEP_GROUPS),
-            expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False),
-            targets=targets, exclude=call.data.get(ATTR_EXCLUDE),
-        )
-        d.optional_lights.forget_overlapping(light_entity_ids, optional_ids)
-        d.music_scenes.release_lights(light_entity_ids + optional_ids)
-        d.daytime.release_lights(light_entity_ids + optional_ids)
-        light_entity_ids = await apply_light_power(hass, call.data.get(ATTR_LIGHT_POWER), light_entity_ids)
-        light_brightness = call.data.get(ATTR_LIGHT_BRIGHTNESS)
-        light_entity_ids, off_ids = split_off(hass, light_entity_ids, light_brightness,
-                                               expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False))
-        optional_on, optional_off = split_off(hass, optional_on, light_brightness,
-                                             expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False))
-        await turn_off_lights(hass, off_ids + optional_off, transition)
-        # Lights with an effect show it once and leave the dynamic scene
-        light_entity_ids = await apply_light_presets(hass, call.data.get(ATTR_LIGHT_PRESETS), light_entity_ids)
-        light_entity_ids = await apply_light_effects(
-            hass, call.data.get(ATTR_LIGHT_EFFECTS), light_entity_ids, transition)
 
-        parameters = {
-            "preset_id": preset_id,
-            "light_entity_ids": light_entity_ids + optional_on,
-            "brightness": brightness_override,
-            "transition": transition,
-            "shuffle": shuffle,
-            ATTR_LIGHT_BRIGHTNESS: call.data.get(ATTR_LIGHT_BRIGHTNESS),
-            ATTR_GRADIENT: call.data.get(ATTR_GRADIENT, True),
-            ATTR_SATURATION: call.data.get(ATTR_SATURATION),
-            ATTR_BRIGHTEN_DEEP: call.data.get(ATTR_BRIGHTEN_DEEP),
-            ATTR_LIGHTEN_DEEP: call.data.get(ATTR_LIGHTEN_DEEP),
-            ATTR_EXPAND_GROUPS: call.data.get(ATTR_EXPAND_GROUPS, False),
-        }
-        if _STARTED_FROM.get():
-            parameters[ATTR_SAVED_SCENE_ID] = _STARTED_FROM.get()
-        if call.data.get(ATTR_SPATIAL) is not None:
+    async def check_scene(call, scene, override):
+        """May the user start this scene? A time of day scene can be without lights of its own: the scene
+        it starts is checked by its service."""
+        if lights := lights_of_call({**scene, ATTR_TARGETS: override} if override else scene):
+            await async_check_control(hass, call.context, lights)
+
+    async def apply_preset_service(call):
+        prepared = await prepare(call)
+        if prepared is None:
+            return
+        await apply_preset(
+            hass, prepared.preset_id, prepared.lights + prepared.optional_on, prepared.transition,
+            shuffle=call.data.get(ATTR_SHUFFLE, False), smart_shuffle=call.data.get(ATTR_SMART_SHUFFLE, False),
+            options=prepared.options, context=call.context,
+        )
+        get_data(hass).optional_lights.register(
+            prepared.optional_ids, prepared.lights, prepared.preset_id, prepared.options)
+
+    async def start_dynamic_scene(call):
+        # any dynamic scene on these lights is stopped first
+        prepared = await prepare(call, before_start=stop_dynamic_scenes_for_targets)
+        if prepared is None:
+            return None
+        interval = call.data.get(ATTR_INTERVAL)
+        options = prepared.options
+        if options.spatial is not None:
             # the picture moves through the room: once across in STEPS_PER_PASS color changes
             pace = interval
             if ATTR_INTERVAL_MIN in call.data or ATTR_INTERVAL_MAX in call.data:
                 pace = (call.data.get(ATTR_INTERVAL_MIN, interval) + call.data.get(ATTR_INTERVAL_MAX, interval)) / 2
-            parameters[ATTR_SPATIAL] = {
-                **call.data[ATTR_SPATIAL], "since": time.monotonic(), "period": max(1, pace) * STEPS_PER_PASS,
-            }
+            options = replace(options, spatial={
+                **options.spatial, "since": time.monotonic(), "period": max(1, pace) * STEPS_PER_PASS})
 
+        parameters = {
+            ATTR_SCENE_PRESET_ID: prepared.preset_id,
+            "light_entity_ids": prepared.lights + prepared.optional_on,
+            ATTR_TRANSITION: prepared.transition,
+            ATTR_SHUFFLE: True,
+            **asdict(options),
+        }
+        if _STARTED_FROM.get():
+            parameters[ATTR_SAVED_SCENE_ID] = _STARTED_FROM.get()
         range_attrs = (ATTR_INTERVAL_MIN, ATTR_INTERVAL_MAX, ATTR_TRANSITION_MIN, ATTR_TRANSITION_MAX)
         if any(attr in call.data for attr in range_attrs):
             # Every light gets its own schedule with randomized interval and transition
             parameters[ATTR_PER_LIGHT] = True
             parameters[ATTR_INTERVAL_RANGE] = _build_range(call.data, ATTR_INTERVAL_MIN, ATTR_INTERVAL_MAX, interval)
-            parameters[ATTR_TRANSITION_RANGE] = _build_range(call.data, ATTR_TRANSITION_MIN, ATTR_TRANSITION_MAX, transition)
+            parameters[ATTR_TRANSITION_RANGE] = _build_range(
+                call.data, ATTR_TRANSITION_MIN, ATTR_TRANSITION_MAX, prepared.transition)
 
+        d = get_data(hass)
         result = d.dynamic_scenes.create_new(hass, parameters, interval)
         d.optional_lights.register(
-            optional_ids, light_entity_ids, preset_id, brightness_override, result["id"],
-            light_brightness=call.data.get(ATTR_LIGHT_BRIGHTNESS),
-            saturation=call.data.get(ATTR_SATURATION),
-            brighten_deep=call.data.get(ATTR_BRIGHTEN_DEEP),
-            lighten_deep=call.data.get(ATTR_LIGHTEN_DEEP),
-            spatial=parameters.get(ATTR_SPATIAL),
-            expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False),
-        )
+            prepared.optional_ids, prepared.lights, prepared.preset_id, options, result["id"])
         return result
 
     async def stop_dynamic_scene(call):
@@ -471,18 +429,15 @@ async def async_setup(hass, config):
         # would bring the colors back
         scene = d.dynamic_scenes.get_by_id(scene_id)
         if scene is not None:
+            await async_check_control(hass, call.context, scene.parameters.get("light_entity_ids", []))
             d.music_scenes.release_lights(scene.parameters.get("light_entity_ids", []))
             d.daytime.release_lights(scene.parameters.get("light_entity_ids", []))
         d.dynamic_scenes.delete_by_id(scene_id)
 
     async def stop_dynamic_scenes_for_targets(call):
         d = get_data(hass)
-        targets = call.data.get(ATTR_TARGETS)
-
-        light_entity_ids = lights_of_targets(
-            hass, targets, call.data.get(ATTR_EXCLUDE), call.data.get(ATTR_KEEP_GROUPS),
-            expand_groups=call.data.get(ATTR_EXPAND_GROUPS, False),
-        )
+        light_entity_ids = lights_of_call(call.data)
+        await async_check_control(hass, call.context, light_entity_ids)
 
         d.music_scenes.release_lights(light_entity_ids)
         d.daytime.release_lights(light_entity_ids)
@@ -501,6 +456,9 @@ async def async_setup(hass, config):
 
     async def stop_all_dynamic_scenes(call):
         d = get_data(hass)
+        lights = {light for scene in d.dynamic_scenes.get_all() for light in scene.parameters.get("light_entity_ids", [])}
+        lights.update(light for session in d.music_scenes.sessions.values() for light in session.lights)
+        await async_check_control(hass, call.context, lights)
         d.music_scenes.stop_all()
         d.daytime.stop_all()
         d.dynamic_scenes.stop_all()
@@ -511,6 +469,8 @@ async def async_setup(hass, config):
 
     async def save_scene(call):
         d = get_data(hass)
+        old = d.saved_scenes.get(call.data.get("id") or "")
+        await async_check_control(hass, call.context, {*lights_of_call(call.data), *(lights_of_call(old) if old else ())})
         scene = await d.saved_scenes.async_save_scene(dict(call.data))
         return {"scene": scene}
 
@@ -529,8 +489,11 @@ async def async_setup(hass, config):
     async def delete_saved_scene(call):
         d = get_data(hass)
         scene_id = call.data.get(ATTR_DYNAMIC_SCENE_ID)
-        if not await d.saved_scenes.async_delete_scene(scene_id):
+        scene = d.saved_scenes.get(scene_id)
+        if scene is None:
             raise vol.Invalid(f"Saved scene '{scene_id}' not found.")
+        await async_check_control(hass, call.context, lights_of_call(scene))
+        await d.saved_scenes.async_delete_scene(scene_id)
 
     async def activate_saved_scene(call):
         d = get_data(hass)
@@ -540,6 +503,7 @@ async def async_setup(hass, config):
             raise vol.Invalid(f"Saved scene '{scene_id}' not found.")
 
         override = call.data.get(ATTR_TARGETS)
+        await check_scene(call, scene, override)
         if override:
             d.lamp_modes.remember(_target_lights(override), scene_id)
         if not override:
@@ -550,7 +514,7 @@ async def async_setup(hass, config):
                 entity.mark_activated()
         if is_daytime_scene(scene):
             # the scene of the current phase (day, dusk, night)
-            await d.daytime.async_activate(scene, override)
+            await d.daytime.async_activate(scene, override, context=call.context)
             started = d.daytime.started_scene(scene_id)
             if override and started:
                 d.lamp_modes.remember(_target_lights(override), started)  # the lamp shows that scene
@@ -559,7 +523,7 @@ async def async_setup(hass, config):
             return
         if not override:
             d.lamp_modes.remember_room(room_cycle.area_of_scene(hass, scene), scene_id)
-        await async_activate_scene(hass, scene, override, call.data.get(ATTR_DYNAMIC))
+        await async_activate_scene(hass, scene, override, call.data.get(ATTR_DYNAMIC), context=call.context)
 
     async def step_room_scene(call):
         """(3.13) The next or previous saved scene of a room, in the order of the panel (room_cycle.py)."""
@@ -594,11 +558,13 @@ async def async_setup(hass, config):
         if scene is None or not is_daytime_scene(scene):
             raise vol.Invalid(f"Time of day scene '{scene_id}' not found.")
         override = call.data.get(ATTR_TARGETS)
+        await check_scene(call, scene, override)
         if not override:
             entity = d.scene_entities.get(scene_id)
             if entity is not None:
                 entity.mark_activated()
-        await d.daytime.async_activate(scene, override, step=1 if call.data["direction"] == "next" else -1)
+        await d.daytime.async_activate(scene, override, step=1 if call.data["direction"] == "next" else -1,
+                                       context=call.context)
 
     hass.services.async_register(
         DOMAIN,
@@ -733,8 +699,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SceneStudioConfigEntry) 
     room_plans = RoomPlans(hass)
     await room_plans.async_load()
 
-    async def activate(scene, targets, transition):
-        return await async_activate_scene(hass, scene, targets, None, transition)
+    async def activate(scene, targets, transition, context):
+        return await async_activate_scene(hass, scene, targets, None, transition, context)
 
     daytime = Daytime(hass, saved_scenes, activate)
     await daytime.async_load()

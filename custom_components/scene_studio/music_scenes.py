@@ -16,12 +16,12 @@ import functools
 import math
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import parse_qs, urlsplit
 
 from homeassistant.components.light import EFFECT_OFF
 from homeassistant.const import EVENT_CALL_SERVICE
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -44,11 +44,11 @@ from .const import (
     MEDIA_PLAYER_ANY,
     MUSIC_PRESET_ID,
     SERVICE_APPLY_PRESET,
-    SERVICE_START_DYNAMIC_SCENE,
     SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS,
 )
-from .file_utils import PRESET_DATA, RUNTIME_PRESETS
+from .file_utils import RUNTIME_PRESETS
 from .data import find_data
+from .options import LightOptions
 from .pictures import open_rgb
 from .presets import apply_preset, is_onoff_light
 from .optional_lights import split_optional
@@ -594,7 +594,7 @@ class MusicScenes:
         return True
 
     # ------------------------------------------------------------------ activate / stop
-    async def async_activate(self, scene: dict) -> None:
+    async def async_activate(self, scene: dict, context: Context | None = None) -> None:
         """Start (or re-select) a music scene."""
         scene_id = scene["id"]
         self._wake_cancel(scene_id)
@@ -650,10 +650,11 @@ class MusicScenes:
         self.sessions[scene_id] = session
         self._watch_lights(session)
         if colors:
-            await self._start_lights(scene, session, colors)
+            await self._start_lights(scene, session, colors, context=context)
         _LOGGER.debug("Music scene %s selected (%s)", scene["name"], "cover colors" if colors else "waiting for a cover")
 
-    async def _start_lights(self, scene: dict, session: MusicSession, colors: list, *, apply_power: bool = True) -> None:
+    async def _start_lights(self, scene: dict, session: MusicSession, colors: list, *, apply_power: bool = True,
+                            context: Context | None = None) -> None:
         """Put the cover colors on the lights of the scene (static or dynamic, like any scene)."""
         preset_id = self._set_runtime_preset(scene, colors)
         service, data = build_service_call(scene)
@@ -671,10 +672,10 @@ class MusicScenes:
             if service == SERVICE_APPLY_PRESET or not rest:
                 await self.hass.services.async_call(
                     DOMAIN, SERVICE_STOP_DYNAMIC_SCENES_FOR_TARGETS, {ATTR_TARGETS: {"entity_id": session.lights}},
-                    blocking=True,
+                    blocking=True, context=context,
                 )
             if rest:
-                await self.hass.services.async_call(DOMAIN, service, data, blocking=True)
+                await self.hass.services.async_call(DOMAIN, service, data, blocking=True, context=context)
             await self._apply_rule_actions(session, actions)
         finally:
             _INTERNAL.reset(token)
@@ -882,19 +883,14 @@ class MusicScenes:
         on = [entity_id for entity_id in session.lights if self._is_on(entity_id) and entity_id not in session.fx]
         if not on or preset_id not in RUNTIME_PRESETS:
             return
-        settings = scene.get("light_brightness")
+        options = LightOptions.from_data(scene)
+        # 0 % = off when the scene starts: such a light that is on now was turned on by hand
+        brightness = {k: v for k, v in (options.light_brightness or {}).items() if v > 0}
         token = _INTERNAL.set(True)
         try:
             await apply_preset(
-                self.hass, preset_id, on, COVER_TRANSITION if new_cover else TRACK_TRANSITION, True, True,
-                scene.get("brightness"),
-                light_brightness={k: v for k, v in (settings or {}).items() if v > 0} or None,
-                gradient=scene.get("gradient", True),
-                saturation=scene.get("saturation"),
-                brighten_deep=scene.get("brighten_deep"),
-                lighten_deep=scene.get("lighten_deep"),
-                spatial=scene.get("spatial"),
-                expand_groups=scene.get("expand_groups", False),
+                self.hass, preset_id, on, COVER_TRANSITION if new_cover else TRACK_TRANSITION,
+                shuffle=True, smart_shuffle=True, options=replace(options, light_brightness=brightness or None),
             )
         finally:
             _INTERNAL.reset(token)

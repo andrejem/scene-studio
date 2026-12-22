@@ -297,14 +297,14 @@ def split_off(hass, light_entity_ids, light_brightness, *, expand_groups=False):
     return on, off
 
 
-async def turn_off_lights(hass, light_entity_ids, transition):
+async def turn_off_lights(hass, light_entity_ids, transition, context=None):
     """Turn off the lights a scene switches off (0 % brightness)."""
     if not light_entity_ids:
         return
     await hass.services.async_call(
         "light", "turn_off",
         {"entity_id": list(light_entity_ids), "transition": transition},
-        blocking=False,
+        blocking=False, context=context,
     )
 
 

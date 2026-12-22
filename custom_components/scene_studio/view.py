@@ -11,16 +11,7 @@ from homeassistant.loader import async_get_integration
 from aiohttp import web
 from homeassistant.components.http import KEY_HASS, HomeAssistantView, StaticPathConfig
 from .images import PRIVATE_IMAGE_URL, image_url, is_known_private_image, is_private, private_image_path
-from homeassistant.components.frontend import async_remove_panel, async_register_built_in_panel
-
-# Adapted from https://github.com/hacs/integration/blob/7d46a52de0df2466aa65e446458b952150398f4c/custom_components/hacs/frontend.py#L58
-try:
-    from homeassistant.components.frontend import add_extra_js_url
-except ImportError:
-    def add_extra_js_url(hass: HomeAssistant, url: str, es5: bool = False) -> None:
-        if "frontend_extra_module_url" not in hass.data:
-            hass.data["frontend_extra_module_url"] = set()
-        hass.data["frontend_extra_module_url"].add(url)
+from homeassistant.components.frontend import add_extra_js_url, async_register_built_in_panel, async_remove_panel
 
 class ScenePresetDataView(HomeAssistantView):
     """Presets and categories for the panel. Needs a login: custom presets belong to the user."""

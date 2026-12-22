@@ -94,28 +94,16 @@ class OptionalLights:
                 del self._registrations[entity_id]
         self._resubscribe()
 
-    def register(
-        self, optional_ids, base_lights, preset_id, brightness, dynamic_scene_id=None,
-        light_brightness=None, saturation=None, brighten_deep=None, lighten_deep=None, spatial=None,
-        expand_groups=False,
-    ):
+    def register(self, optional_ids, base_lights, preset_id, options, dynamic_scene_id=None):
+        """``options`` (LightOptions): the settings of the scene, for the lights that join later."""
         for entity_id in optional_ids:
             self._registrations[entity_id] = {
                 "lights": list(base_lights),
                 "preset_id": preset_id,
-                "brightness": brightness,
+                "options": options,
                 "dynamic_scene_id": dynamic_scene_id,
-                "light_brightness": light_brightness,
-                "saturation": saturation,
-                "brighten_deep": brighten_deep,
-                "lighten_deep": lighten_deep,
-                "spatial": spatial,
-                "expand_groups": expand_groups,
             }
         self._resubscribe()
-
-    def get_all(self):
-        return {entity_id: dict(reg) for entity_id, reg in self._registrations.items()}
 
     def _resubscribe(self):
         if self._unsub is not None:
@@ -155,19 +143,8 @@ class OptionalLights:
 
         _LOGGER.debug("Optional light %s joins scene with preset %s", entity_id, registration["preset_id"])
         await apply_preset(
-            self.hass,
-            registration["preset_id"],
-            [entity_id],
-            JOIN_TRANSITION,
-            True,
-            True,
-            registration["brightness"],
-            light_brightness=registration.get("light_brightness"),
-            saturation=registration.get("saturation"),
-            brighten_deep=registration.get("brighten_deep"),
-            lighten_deep=registration.get("lighten_deep"),
-            spatial=registration.get("spatial"),
-            expand_groups=registration.get("expand_groups", False),
+            self.hass, registration["preset_id"], [entity_id], JOIN_TRANSITION,
+            shuffle=True, smart_shuffle=True, options=registration["options"],
         )
         if dynamic_scene is not None:
             dynamic_scene.add_light(entity_id)

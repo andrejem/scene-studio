@@ -392,7 +392,7 @@ async def test_a_placed_strip_sends_its_colors_in_order(hass: HomeAssistant, mon
     aioclient_mock.post(URL, json={"success": True})
     strip = [(0.6, 0.3), (0.3, 0.3), (0.15, 0.06)]  # red, white, blue from start to end
 
-    async def assign(preset, entity_ids, colors, spatial, own=None):
+    async def assign(preset, entity_ids, colors, spatial, own=None, **_kwargs):
         return {"light.strip_0": {"color": strip[0], "strip": strip}}
 
     monkeypatch.setattr(runtime(hass).room_plans, "async_assign", assign)

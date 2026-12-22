@@ -105,7 +105,14 @@ be installed next to it; `migrate.py` imports data from Scene Presets (domain `s
     False when the light is not faded (not marked, off, transition < 0.8 s, no color); then the command
     is sent as before. Steps carry their own `Context`; any other `light` service call for the light ends
     the fade (`_on_call`)
-  - `presets.py` - applies a preset to a list of light entities
+  - `presets.py` - applies a preset to a list of light entities: `_Colors` decides the color of each light (canvas,
+    main/accent, shuffle), `_light_command` what to send to it (gradient, color, temperature, brightness, soft fade)
+  - `options.py` (4.8) - `LightOptions`: all settings that decide how a preset looks on the lights. Services, dynamic
+    scenes, optional lights and music scenes build it with `LightOptions.from_data` and pass it on whole. Add a new
+    setting there (plus schema and `SCENE_SETTING_KEYS`), never as another parameter.
+  - `permissions.py` (4.8) - `async_check_control`: every service that changes lights or scenes checks what the user
+    of the call may control (users with read access: nothing) before it does anything; calls without a user
+    (automations) pass. Services pass `call.context` on to the lights; loops and music changes later have none.
   - actions `get_presets` / `get_preset_id` (4.6, contributed by cmgrayb; `file_utils.py`: `preset_summaries`,
     `find_preset_id`): response only, any user. `get_presets` returns only `id`, `name`, `category`, `custom`,
     `hidden` – a stable interface, never the internal preset objects. Name lookup is exact (case and outer

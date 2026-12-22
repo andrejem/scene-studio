@@ -13,6 +13,9 @@ The preset **Music** (`b1c7e3d2-2f4a-4c39-9d7e-6a1f0c5e8b42`) takes the colors o
 that is playing in the room of the lights; without music, `apply_preset` and `start_dynamic_scene`
 do nothing with it ([music scenes](Music%20scenes.md)).
 
+Users need permission to control the lights: a user with read access only cannot start, stop, save or
+delete scenes. Automations are not affected.
+
 ## Apply presets
 
 ### `get_presets`

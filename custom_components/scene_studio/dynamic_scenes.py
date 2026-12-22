@@ -11,6 +11,7 @@ import random
 
 import voluptuous as vol
 
+from .options import LightOptions
 from .presets import apply_preset
 from .const import *
 
@@ -59,16 +60,9 @@ class DynamicScene:
             self.parameters.get(ATTR_SCENE_PRESET_ID),
             light_entity_ids,
             transition,
-            shuffle,
-            smart_shuffle,
-            self.parameters.get(ATTR_BRIGHTNESS, None),
-            light_brightness=self.parameters.get(ATTR_LIGHT_BRIGHTNESS),
-            gradient=self.parameters.get(ATTR_GRADIENT, True),
-            saturation=self.parameters.get(ATTR_SATURATION),
-            brighten_deep=self.parameters.get(ATTR_BRIGHTEN_DEEP),
-            lighten_deep=self.parameters.get(ATTR_LIGHTEN_DEEP),
-            spatial=self.parameters.get(ATTR_SPATIAL),
-            expand_groups=self.parameters.get(ATTR_EXPAND_GROUPS, False),
+            shuffle=shuffle,
+            smart_shuffle=smart_shuffle,
+            options=LightOptions.from_data(self.parameters),
         )
 
     async def _run(self, loop):
